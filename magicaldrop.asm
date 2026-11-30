@@ -56,7 +56,7 @@
 .eqv PLAYER_STATE_SIZE          16
 
 .eqv PLAYER_ROW                 14      # Player's logical screen row, inside the bottom border.
-.eqv MOVES_PER_WAVE             10      # Counted actions before advancing the board.
+.eqv WAVE_INTERVAL_MS           5000   # Real-time interval between new bubble rows.
 
 ##############################################################################
 # 02 | Data layout
@@ -154,12 +154,6 @@ art_bubble_yellow_pal:
     .word 0x00B47836, 0x00DF995C, 0x0095603B, 0x00B0793D, 0x00F1C779, 0x00D6963D
     .word 0x00DF995C, 0x00A16D3F, 0x00BE8644, 0x00A06C3E, 0x00BB8242
 
-# Stargazer
-art_player_pal:
-    .word 0x00000000, 0x00221934, 0x0040316A, 0x006756AA, 0x00A38AE1, 0x00DFA557
-    .word 0x00B47760, 0x00F7BF8B, 0x00493E75, 0x00FFF8D4, 0x0097F5DC, 0x00FFD990
-    .word 0x00845036, 0x00545CA3, 0x00C2ADFB
-
 art_bubble_pixels:
     .byte 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0
     .byte 0, 0, 9, 1, 10, 10, 10, 10, 10, 11, 11, 11, 12, 13, 0, 0
@@ -178,23 +172,28 @@ art_bubble_pixels:
     .byte 0, 0, 16, 70, 26, 26, 26, 26, 26, 26, 62, 62, 67, 69, 0, 0
     .byte 0, 0, 0, 0, 19, 21, 27, 33, 40, 46, 55, 63, 0, 0, 0, 0
 
+art_player_pal:
+    .word 0x00000000, 0x00251934, 0x0046315F, 0x007256A5, 0x00AE91D7, 0x00CA8D51
+    .word 0x00B47760, 0x00F7BF8B, 0x004C396A, 0x00FFECC7, 0x0094E4D0, 0x00FFD080
+    .word 0x00804E3C, 0x00595B9D, 0x00CFB3EA, 0x00FFDBA9
+
 art_player_pixels:
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 11, 0, 0, 0, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 9, 5, 0, 0, 0, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 1, 5, 11, 12, 1, 0, 0, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 1, 5, 3, 5, 5, 1, 0, 0, 0
-    .byte 0, 0, 0, 0, 0, 1, 1, 14, 4, 3, 5, 1, 0, 0, 0, 0
-    .byte 0, 0, 0, 1, 1, 1, 4, 14, 3, 3, 3, 1, 1, 1, 0, 0
-    .byte 0, 1, 1, 4, 4, 3, 3, 5, 11, 5, 4, 4, 1, 1, 1, 0
-    .byte 1, 1, 4, 4, 3, 3, 11, 9, 11, 5, 14, 3, 3, 1, 1, 1
-    .byte 0, 0, 0, 1, 1, 6, 6, 7, 7, 7, 7, 3, 1, 0, 10, 0
-    .byte 0, 0, 0, 1, 6, 7, 1, 7, 1, 7, 6, 1, 1, 10, 9, 10
-    .byte 0, 0, 0, 1, 1, 6, 6, 12, 7, 7, 1, 1, 0, 0, 10, 1
-    .byte 0, 0, 1, 1, 1, 12, 11, 5, 11, 1, 3, 1, 1, 1, 11, 1
-    .byte 0, 1, 1, 7, 13, 3, 3, 11, 14, 4, 3, 7, 1, 1, 12, 1
-    .byte 0, 1, 7, 13, 3, 4, 13, 11, 5, 3, 4, 1, 7, 7, 5, 1
-    .byte 0, 0, 1, 1, 13, 8, 3, 1, 2, 3, 13, 8, 1, 1, 12, 1
-    .byte 0, 0, 1, 8, 8, 13, 1, 0, 0, 1, 8, 8, 13, 1, 5, 1
+    .byte  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1, 11,  0,  0,  0,  0
+    .byte  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  9,  5,  0,  0,  0,  0
+    .byte  0,  0,  0,  0,  0,  0,  0,  0,  1,  5, 11, 12,  1,  0,  0,  0
+    .byte  0,  0,  0,  0,  0,  0,  0,  1,  5,  3,  5,  5,  1,  0,  0,  0
+    .byte  0,  0,  0,  0,  0,  1,  1, 14, 14,  3,  5,  1,  0,  0,  0,  0
+    .byte  0,  0,  0,  1,  1,  1,  4,  4,  3,  3,  3,  1,  1,  1,  0,  0
+    .byte  0,  1,  1,  4,  4,  3,  3,  5, 11,  5,  4,  4,  1,  1,  1,  0
+    .byte  1,  1,  4,  4,  3,  3, 11,  9, 11,  5, 14,  3,  3,  1,  1,  1
+    .byte  0,  0,  0,  1,  1,  6,  6, 15,  7, 15,  7,  3,  1,  0, 10,  0
+    .byte  0,  0,  0,  1,  6,  7,  1,  7,  1,  7,  6,  1,  1, 10,  9, 10
+    .byte  0,  0,  0,  1,  1,  6,  7,  6,  7,  7,  1,  1,  0,  0, 10,  1
+    .byte  0,  1,  1,  3,  4, 12, 11,  5, 11,  1,  3,  1,  1,  1, 11,  1
+    .byte  1,  1,  4,  7,  4,  3,  3,  5,  9,  4,  3,  7,  4,  1, 12,  1
+    .byte  1,  7,  7,  4,  3,  3,  4, 11,  5,  3,  4,  4,  7,  7,  5,  1
+    .byte  1,  1,  5, 13,  4,  3,  3,  1,  2,  3,  3,  4,  5,  1, 12,  1
+    .byte  0,  1,  1,  8,  5,  8,  1,  0,  0,  1,  8,  5,  8,  1,  5,  1
     
 art_frame_pal:
     .word 0x00000000, 0x0037243B, 0x00573225, 0x0082492F
@@ -338,9 +337,9 @@ held_colour:                            # Alias for player_state + PLAYER_HELD_C
 held_count:
     .word 0                             # Number of held bubbles, initially zero.
 
-# Game-wide counters and flags.
-moves_since_last_wave:
-    .word 0                             # Actions counted since the most recent wave.
+# Game-wide timer and flags.
+last_wave_time_ms:
+    .word 0                             # Low 32 bits of the last wave time in milliseconds.
 
 game_over:
     .word 0                             # 0 = running, 1 = a bubble reached the bottom row.
@@ -350,7 +349,8 @@ game_over:
 ##############################################################################
 # Both arrays are row-major: index = row * PLAYFIELD_COLS + column.
 # board stores a four-byte colour ID per cell. match_marks stores a one-byte
-# flag at the same index (0 = unmarked, 1 = marked).
+# flag at the same index (0 = unmarked, 1 = marked). Matching and the frame
+# support check each clear their marks before returning to gameplay.
 
     .align 2
 
@@ -385,6 +385,10 @@ main:
 
     jal draw_player                     # Overlay the player on the board.
     nop
+
+    li $v0, 30                          # Start the timer after the opening scene has drawn.
+    syscall
+    sw $a0, last_wave_time_ms
 
     j game_loop                         # Enter the main loop.
     nop
@@ -808,9 +812,6 @@ advance_bubble_rows_loop:
     jal fill_bubble_row
     nop
 
-    jal draw_board                      # Refresh the shifted board.
-    nop
-
     lw $ra, 4($sp)
     addiu $sp, $sp, 8
 
@@ -929,8 +930,9 @@ detect_match_next_col:
     jr $ra
     nop
 
-# remove_marked_bubbles clears every marked board word and consumes its byte marker.
-# It returns the number cleared in $v0 and redraws if that count is nonzero.
+# remove_marked_bubbles clears marked cells and consumes their byte markers.
+# After a clear, it removes disconnected groups before repainting.
+# Returns the number of matched bubbles in $v0.
 remove_marked_bubbles:
 
     addiu $sp, $sp, -20                 # Save $ra and the four registers used across drawing.
@@ -971,6 +973,9 @@ remove_marked_next:
     beq $s3, $zero, remove_marked_finished  # Skip the board redraw if no cells were removed.
     nop
 
+    jal drop_unsupported_bubbles
+    nop
+
     jal draw_board
     nop
 
@@ -987,10 +992,83 @@ remove_marked_finished:
     jr $ra
     nop
 
+# Begin with clear match_marks. Flood from the frame through all colours, then
+# erase unmarked bubbles in place and clear the scratch markers for matching.
+drop_unsupported_bubbles:
+    addiu $sp, $sp, -24
+    sw    $ra, 20($sp)
+    sw    $s0, 16($sp)
+    sw    $s1, 12($sp)
+    sw    $s2, 8($sp)
+    sw    $s3, 4($sp)
+
+    li    $s0, 0                        # Current board row.
+    li    $s2, PLAYFIELD_ROWS
+    addiu $s2, $s2, -1                  # Bottom edge row.
+    li    $s3, PLAYFIELD_COLS
+    addiu $s3, $s3, -1                  # Right edge column.
+
+support_scan_row:
+    li    $s1, 0                        # Current board column.
+
+support_scan_cell:
+    beq   $s0, $zero, support_seed      # Top edge.
+    nop
+    beq   $s0, $s2, support_seed        # Bottom edge.
+    nop
+    beq   $s1, $zero, support_seed      # Left edge.
+    nop
+    bne   $s1, $s3, support_next_cell   # Skip interior cells as seeds.
+    nop
+
+support_seed:
+    move  $a0, $s0
+    move  $a1, $s1
+    move  $a2, $zero                    # Traverse occupied neighbours of any colour.
+    jal   process_neighbouring_matches
+    nop
+
+support_next_cell:
+    addiu $s1, $s1, 1
+    ble   $s1, $s3, support_scan_cell
+    nop
+    addiu $s0, $s0, 1
+    ble   $s0, $s2, support_scan_row
+    nop
+
+    la    $t0, board
+    la    $t1, match_marks
+    li    $t2, PLAYFIELD_ROWS
+    li    $t3, PLAYFIELD_COLS
+    mul   $t2, $t2, $t3                 # Number of board cells to sweep.
+
+support_sweep:
+    lbu   $t3, 0($t1)
+    bne   $t3, $zero, support_sweep_next # Supported bubbles keep their positions.
+    nop
+    sw    $zero, 0($t0)
+
+support_sweep_next:
+    sb    $zero, 0($t1)
+    addiu $t0, $t0, 4
+    addiu $t1, $t1, 1
+    addiu $t2, $t2, -1
+    bgtz  $t2, support_sweep
+    nop
+
+    lw    $s3, 4($sp)
+    lw    $s2, 8($sp)
+    lw    $s1, 12($sp)
+    lw    $s0, 16($sp)
+    lw    $ra, 20($sp)
+    addiu $sp, $sp, 24
+    jr    $ra
+    nop
+
 # process_neighbouring_matches marks a connected group without editing the board.
-# Inputs: $a0 = board row, $a1 = board column, $a2 = seed colour ID.
-# The caller supplies a matching seed. Each recursive call checks coordinates,
-# colour, and visit state before allocating a frame and exploring four neighbours.
+# Inputs: $a0 = board row, $a1 = board column, $a2 = colour ID for matches
+# or zero to follow any occupied cell during the frame support check.
+# Checks coordinates, occupancy, colour, and visit state before recursing.
 process_neighbouring_matches:
 
     # Unsigned comparisons reject negative coordinates as well as upper-bound overflow.
@@ -1009,9 +1087,14 @@ process_neighbouring_matches:
     sll  $t3, $t1, 2                    # $t3 = board byte offset (cell index x 4).
     addu $t2, $t2, $t3                  # $t2 = address of the current board word.
     lw   $t4, 0($t2)                    # $t4 = colour stored in this board cell.
+    beq  $t4, $zero, neighbour_done    # Empty cells cannot connect two bubbles.
+    nop
+    beq  $a2, $zero, neighbour_check_mark
+    nop
     bne  $t4, $a2, neighbour_done       # Stop this branch if the colour differs from the seed.
     nop
 
+neighbour_check_mark:
     la   $t2, match_marks
     addu $t2, $t2, $t1                  # $t2 = address of this cell's byte-sized marker.
     lbu  $t4, 0($t2)                    # $t4 = existing visit marker.
@@ -1266,6 +1349,9 @@ grab_matching_loop:
 grab_finish:
     sw $t6, held_count                  # Commit the updated held count before any drawing calls.
 
+    jal drop_unsupported_bubbles        # A grab can also cut a group's path to the frame.
+    nop
+
     jal draw_board
     nop
 
@@ -1468,9 +1554,6 @@ handle_A_press:
     addi $t1, $t1, -1                   # Proposed movement: one column left.
     sw   $t1, PLAYER_COL_OFFSET($t0)    # Commit the new column to player state.
 
-    jal count_wave_key
-    nop
-
     j handle_key_finished
     nop
 
@@ -1486,9 +1569,6 @@ handle_D_press:
     addi $t1, $t1, 1                    # Proposed movement: one column right.
     sw   $t1, PLAYER_COL_OFFSET($t0)    # Commit the new column to player state.
 
-    jal count_wave_key
-    nop
-
     j handle_key_finished
     nop
 
@@ -1499,18 +1579,12 @@ handle_S_press:
     jal draw_player
     nop
 
-    jal count_wave_key                  # Count the grab key even if no bubbles were collected.
-    nop
-
     j handle_key_finished
     nop
 
 # W attaches the held stack to the board and checks for a match.
 handle_W_press:
     jal throw_bubbles
-    nop
-
-    jal count_wave_key                  # Count the throw key even if placement failed.
     nop
 
     j handle_key_finished
@@ -1529,9 +1603,17 @@ handle_key_finished:
 ##############################################################################
 # 16 | Main input loop
 ##############################################################################
-# Idle iterations sleep. An input dispatches one action before repainting.
+# Poll the wave timer every iteration, including when no key is pressed.
 
 game_loop:
+    li    $v0, 30                       # Wall-clock milliseconds: low word in $a0.
+    syscall
+    lw    $t0, last_wave_time_ms
+    subu  $t1, $a0, $t0                # Unsigned elapsed time works across low-word wrap.
+    sltiu $t2, $t1, WAVE_INTERVAL_MS
+    beq   $t2, $zero, advance_timed_wave
+    nop
+
     jal check_keyboard_inputs           # Poll keyboard status and return the character in $v0.
     nop
 
@@ -1549,21 +1631,14 @@ game_loop:
 # 17 | Exit and wave control
 ##############################################################################
 # game_over_exit is shared by the quit key and bottom-row checks.
-# count_wave_key either increments the counter or processes a complete new wave.
+# advance_timed_wave is entered from the main loop with the current time in $a0.
 
 game_over_exit:
     li $v0, 10                          # Simulator exit syscall.
     syscall
 
-count_wave_key:
-    lw $t0, moves_since_last_wave       # $t0 = actions counted since the previous wave.
-    addiu $t0, $t0, 1                   # Include the current action.
-
-    li $t1, MOVES_PER_WAVE              # $t1 = threshold for advancing a wave.
-    bne $t0, $t1, save_wave_count       # Under the threshold: save the count and return.
-    nop
-
-    sw $zero, moves_since_last_wave     # On the threshold path, reset the count for the next wave.
+advance_timed_wave:
+    sw $a0, last_wave_time_ms           # Start the next interval from this wave.
 
     jal check_game_over                 # Check for game over before shifting any bubbles down.
     nop
@@ -1582,14 +1657,8 @@ count_wave_key:
     bne $t0, $zero, game_over_exit
     nop
 
-    j game_loop_draw                    # This path goes directly to repaint, bypassing the handler return.
+    j game_loop_draw                    # Paint the completed wave, then resume polling input.
     nop
-
-# The below-threshold path returns using the link from the call to count_wave_key.
-# The wave path above branches to the repaint label directly.
-save_wave_count:
-    sw $t0, moves_since_last_wave       # Commit the incremented count on the no-wave path.
-    jr $ra                              # Return to the key handler on the no-wave path.
 
 ##############################################################################
 # 18 | Repaint and frame pacing
