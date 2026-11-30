@@ -57,8 +57,15 @@
 
 .eqv PLAYER_ROW                 14      # Player's logical screen row, inside the bottom border.
 .eqv WAVE_INTERVAL_MS           5000   # Real-time interval between new bubble rows.
-.eqv UNSUPPORTED_POP_DELAY_MS    500    # Hold detached groups in place before they burst.
+.eqv BUBBLE_FALL_MS              200    # Time falling before the burst starts.
 .eqv BUBBLE_POP_FRAME_MS         75     # Time per burst animation frame.
+.eqv BOARD_CELLS                 98
+.eqv BOARD_BOTTOM_Y             240    # First bitmap row of the bottom frame.
+.eqv BUBBLE_EFFECT_CAPACITY      196    # Room for two full boards of active effects.
+.eqv HELD_DISPLAY_COLS          7      # Columns between the right frame edge and bitmap edge.
+.eqv AIM_DOT_STEP               8      # Bitmap rows between aiming dots.
+.eqv AIM_LAST_DOT_Y             218    # Stop a few pixels above the wizard's row.
+.eqv AIM_EMPTY_TINT             0x00B8B8B8
 
 ##############################################################################
 # 02 | Data layout
@@ -364,6 +371,63 @@ bubble_pop_sparks_pixels:
     .byte 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0
     .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 
+# Three consecutive 16 x 16 overlays on the wizard's staff. The original
+# wizard art is drawn underneath. These reuse bubble_pop_palettes.
+art_staff_charge_frames:
+    # One bubble.
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 1
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+
+    # Two bubbles.
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 2
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 2
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+
+    # Three or more bubbles.
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 2
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 3, 2
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 2, 1
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 1
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+
 ##############################################################################
 # 03 | Player and game state
 ##############################################################################
@@ -406,6 +470,32 @@ board:
 match_marks:
     .space 98                           # One byte per board cell, in the same order as board.
 
+effect_dirty_tiles:
+    .space 98                           # Tiles touched by the previous effect frame.
+
+held_count_glyphs:                      # 3-bit rows for digits 0–9 and the multiplication sign.
+    .byte 7, 5, 5, 5, 7                 # 0
+    .byte 2, 6, 2, 2, 7                 # 1
+    .byte 7, 1, 7, 4, 7                 # 2
+    .byte 7, 1, 7, 1, 7                 # 3
+    .byte 5, 5, 7, 1, 1                 # 4
+    .byte 7, 4, 7, 1, 7                 # 5
+    .byte 7, 4, 7, 5, 7                 # 6
+    .byte 7, 1, 2, 2, 2                 # 7
+    .byte 7, 5, 7, 5, 7                 # 8
+    .byte 7, 5, 7, 1, 7                 # 9
+    .byte 0, 5, 2, 5, 0                 # ×
+
+    .align 2
+last_drawn_held_count:
+    .word 0
+last_drawn_held_colour:
+    .word 0
+bubble_effect_count:
+    .word 0
+bubble_effects:
+    .space 3136                         # 196 records: colour, board index, start time, fall duration.
+
     .include "observatory-mural-data.asm"
 
 ##############################################################################
@@ -427,6 +517,9 @@ main:
     nop
 
     jal draw_board                      # Draw the current bubble cells inside the border.
+    nop
+
+    jal draw_throw_guide                # Preview the landing cell before the first grab.
     nop
 
     jal draw_player                     # Overlay the player on the board.
@@ -633,10 +726,20 @@ fill_bubble_loop:
 # draw_board walks every board cell, including empty cells. Adding one to
 # the logical row and column puts board cell (0, 0) inside the frame.
 
+# Both entries take bitmap x, bitmap y, pixel list, and palette in $a0–$a3.
+draw_board_effect_sprite:
+    li    $t4, BOARD_BOTTOM_Y
+    subu  $t4, $t4, $a1         # Rows left before reaching the bottom frame.
+    blez  $t4, draw_sprite_done
+    nop
+    sltiu $t0, $t4, 16
+    bne   $t0, $zero, draw_sprite_bounds
+    nop
+
 draw_sprite:
-    # Draws a specific sprite
-    # $a0 = bitmap x, $a1 = bitmap y, $a2 = address of pixel list, $a3 = address of palette
-    
+    li    $t4, 16               # Rows to draw.
+
+draw_sprite_bounds:
     li    $t0, BITMAP_SIZE_UNITS
     addiu $t1, $t0, -15         # Exclusive limit for x and y: 241 on 256x256
     sltu  $t2, $a0, $t1
@@ -655,7 +758,6 @@ draw_sprite:
     sll   $t0, $t0, 2           # $t0 = bitmap row stride in bytes
 
     move  $t3, $a2              # Source cursor through the pixel list
-    li    $t4, 16               # Rows left
 
 draw_sprite_row:
     move  $t5, $t2              # Destination cursor for this row
@@ -748,19 +850,37 @@ draw_bubble:
     nop
     
 draw_board:
-    addiu $sp, $sp, -16
-    sw    $ra, 12($sp)
-    sw    $s0, 8($sp)
-    sw    $s1, 4($sp)
-    sw    $s2, 0($sp)
+    li    $a0, 1                 # Repaint every tile after input or a wave.
+    j     draw_board_tiles
+    nop
+
+draw_dirty_board:
+    move  $a0, $zero             # An animation tick only repaints previously covered tiles.
+
+draw_board_tiles:
+    addiu $sp, $sp, -24
+    sw    $ra, 20($sp)
+    sw    $s0, 16($sp)
+    sw    $s1, 12($sp)
+    sw    $s2, 8($sp)
+    sw    $s3, 4($sp)
+    sw    $s4, 0($sp)
 
     la    $s2, board             # Pointer to the current board cell
+    la    $s3, effect_dirty_tiles
+    move  $s4, $a0               # 1 = all tiles, 0 = dirty tiles only
     li    $s0, 0                 # Board row
 
 draw_board_row:
     li    $s1, 0                 # Board column
 
 draw_board_col:
+    lbu   $t0, 0($s3)
+    sb    $zero, 0($s3)           # The new effect frame will mark its own tiles.
+    or    $t0, $t0, $s4
+    beq   $t0, $zero, draw_board_next_col
+    nop
+
     addiu $a0, $s0, 1            # Screen row, including top border
     addiu $a1, $s1, 1            # Screen column, including left border
     
@@ -778,6 +898,7 @@ draw_board_col:
 
 draw_board_next_col:
     addiu $s2, $s2, 4            # Advance one board word
+    addiu $s3, $s3, 1            # Advance one dirty flag
     addiu $s1, $s1, 1            # Advance one column
     li    $t0, PLAYFIELD_COLS
     blt   $s1, $t0, draw_board_col
@@ -788,11 +909,13 @@ draw_board_next_col:
     blt   $s0, $t0, draw_board_row
     nop
 
-    lw    $s2, 0($sp)
-    lw    $s1, 4($sp)
-    lw    $s0, 8($sp)
-    lw    $ra, 12($sp)
-    addiu $sp, $sp, 16
+    lw    $s4, 0($sp)
+    lw    $s3, 4($sp)
+    lw    $s2, 8($sp)
+    lw    $s1, 12($sp)
+    lw    $s0, 16($sp)
+    lw    $ra, 20($sp)
+    addiu $sp, $sp, 24
     jr    $ra
     nop
 
@@ -983,7 +1106,7 @@ remove_marked_bubbles:
     sw    $ra, 4($sp)
 
     move  $a0, $zero
-    jal   animate_marked_bubbles
+    jal   queue_marked_bubbles
     nop
 
     beq   $v0, $zero, remove_marked_finished
@@ -999,146 +1122,187 @@ remove_marked_finished:
     jr    $ra
     nop
 
-# Animate every marked cell as one batch. $a0 is the delay before the burst.
-# Bubbles keep their colours until the last frame. Then remove them and their markers.
-animate_marked_bubbles:
-    la    $t0, match_marks
-    li    $t1, 98
-
-bubble_pop_find_batch:
-    lbu   $t2, 0($t0)
-    bne   $t2, $zero, bubble_pop_animate
-    nop
-    addiu $t0, $t0, 1
-    addiu $t1, $t1, -1
-    bgtz  $t1, bubble_pop_find_batch
-    nop
-    move  $v0, $zero                    # No affected cells, so return without waiting.
-    jr    $ra
-    nop
-
-bubble_pop_animate:
-    addiu $sp, $sp, -8
-    sw    $ra, 4($sp)
-    sw    $a0, 0($sp)
-
-    jal   draw_board                    # Show the current board before the burst.
-    nop
-    jal   draw_player
-    nop
-    lw    $a0, 0($sp)
-    beq   $a0, $zero, bubble_pop_flash
-    nop
-    li    $v0, 32
-    syscall                             # One shared delay for all detached bubbles.
-
-bubble_pop_flash:
-    la    $a0, bubble_pop_flash_pixels
-    jal   draw_bubble_pop_frame
-    nop
-    li    $v0, 32
-    li    $a0, BUBBLE_POP_FRAME_MS
+# Move marked cells out of the board and start all their effects on one timestamp.
+# $a0 = fall time before the burst (0 for matches). $v0 = number removed.
+queue_marked_bubbles:
+    move  $t9, $a0                      # Preserve the fall duration across the clock syscall.
+    li    $v0, 30
     syscall
-
-    la    $a0, bubble_pop_sparks_pixels
-    jal   draw_bubble_pop_frame
-    nop
-    li    $v0, 32
-    li    $a0, BUBBLE_POP_FRAME_MS
-    syscall
-
     la    $t0, board
     la    $t1, match_marks
-    li    $t2, 98
+    lw    $t2, bubble_effect_count
+    sll   $t3, $t2, 4                   # Sixteen bytes per effect record.
+    la    $t4, bubble_effects
+    addu  $t4, $t4, $t3                 # First free record.
+    move  $t5, $zero                    # Linear board index.
     move  $v0, $zero
 
-bubble_pop_clear_cell:
-    lbu   $t3, 0($t1)
-    beq   $t3, $zero, bubble_pop_next_cell
+queue_marked_cell:
+    lbu   $t6, 0($t1)
+    beq   $t6, $zero, queue_marked_next
     nop
-    sw    $zero, 0($t0)
-    sb    $zero, 0($t1)
+    lw    $t7, 0($t0)
+    sb    $zero, 0($t1)                 # Release the scratch mark for the next traversal.
+    beq   $t7, $zero, queue_marked_next
+    nop
+    sw    $zero, 0($t0)                 # Falling bubbles stop participating in board logic here.
     addiu $v0, $v0, 1
+    sltiu $t6, $t2, BUBBLE_EFFECT_CAPACITY
+    beq   $t6, $zero, queue_marked_next
+    nop
+    sw    $t7, 0($t4)                   # Colour ID.
+    sw    $t5, 4($t4)                   # Starting board cell.
+    sw    $a0, 8($t4)                   # Batch start time in milliseconds.
+    sw    $t9, 12($t4)                  # Time spent falling before the burst.
+    addiu $t4, $t4, 16
+    addiu $t2, $t2, 1
 
-bubble_pop_next_cell:
+queue_marked_next:
     addiu $t0, $t0, 4
     addiu $t1, $t1, 1
-    addiu $t2, $t2, -1
-    bgtz  $t2, bubble_pop_clear_cell
+    addiu $t5, $t5, 1
+    sltiu $t6, $t5, BOARD_CELLS
+    bne   $t6, $zero, queue_marked_cell
     nop
 
-    lw    $ra, 4($sp)
-    addiu $sp, $sp, 8
+    sw    $t2, bubble_effect_count
     jr    $ra
     nop
 
-# $a0 selects the flash or sparks pixel list. Paint just the affected tiles.
-draw_bubble_pop_frame:
+# Paint effects over the cleaned board. Elapsed time controls both vertical motion
+# and sprite changes, so the input loop can continue throughout the animation.
+draw_bubble_effects:
+    lw    $t0, bubble_effect_count
+    beq   $t0, $zero, draw_bubble_effects_empty
+    nop
     addiu $sp, $sp, -24
     sw    $ra, 20($sp)
     sw    $s0, 16($sp)
     sw    $s1, 12($sp)
     sw    $s2, 8($sp)
     sw    $s3, 4($sp)
-    sw    $s4, 0($sp)
 
-    li    $s0, 0                        # Board row.
-    la    $s2, board
-    la    $s3, match_marks
-    move  $s4, $a0                      # Source image for every marked cell.
+    la    $s0, bubble_effects           # Current effect record.
+    sll   $t0, $t0, 4
+    addu  $s1, $s0, $t0                 # End of the live records.
+    li    $v0, 30
+    syscall
+    move  $s2, $a0                      # One wall-clock sample for the whole frame.
 
-bubble_pop_draw_row:
-    li    $s1, 0                        # Board column.
-
-bubble_pop_draw_cell:
-    lbu   $t0, 0($s3)
-    beq   $t0, $zero, bubble_pop_draw_next
+draw_bubble_effect:
+    beq   $s0, $s1, draw_bubble_effects_done
+    nop
+    lw    $t0, 8($s0)
+    subu  $t0, $s2, $t0                 # Time since this effect started, including clock wrap.
+    lw    $t1, 12($s0)
+    addiu $t2, $t1, BUBBLE_POP_FRAME_MS
+    addiu $t2, $t2, BUBBLE_POP_FRAME_MS
+    sltu  $t3, $t0, $t2
+    beq   $t3, $zero, expire_bubble_effect
     nop
 
-    addiu $a0, $s0, 1                   # Logical screen row, including the frame.
-    addiu $a1, $s1, 1                   # Logical screen column.
-    jal   restore_mural_tile
+    lw    $t4, 4($s0)
+    li    $t5, PLAYFIELD_COLS
+    divu  $t4, $t5
+    mflo  $a1                           # Starting board row.
+    mfhi  $s3                           # Starting board column.
+    addiu $a1, $a1, 1
+    sll   $a1, $a1, 4                   # Starting bitmap y.
+    addiu $a0, $s3, 1
+    sll   $a0, $a0, 4                   # Bitmap x is fixed for the entire effect.
+    beq   $t1, $zero, choose_effect_sprite
+    nop
+    srl   $t3, $t0, 4                   # One pixel per 16 ms, including during the burst.
+    addu  $a1, $a1, $t3
+
+choose_effect_sprite:
+    lw    $t4, 0($s0)                   # Colour ID.
+    sltu  $t2, $t0, $t1
+    beq   $t2, $zero, choose_burst_sprite
+    nop
+    sll   $t4, $t4, 2
+    la    $a3, art_bubble_palette_table
+    addu  $a3, $a3, $t4
+    lw    $a3, 0($a3)
+    la    $a2, art_bubble_pixels
+    j     mark_effect_tiles
     nop
 
-    lw    $t0, 0($s2)
-    addiu $t0, $t0, -1                  # Bubble colour IDs 1–4 map to entries 0–3.
-    sll   $t0, $t0, 4                   # Four palette words per colour.
+choose_burst_sprite:
+    addiu $t4, $t4, -1
+    sll   $t4, $t4, 4
     la    $a3, bubble_pop_palettes
-    addu  $a3, $a3, $t0
-    addiu $a0, $s1, 1
-    sll   $a0, $a0, 4                   # Bitmap x.
-    addiu $a1, $s0, 1
-    sll   $a1, $a1, 4                   # Bitmap y.
-    move  $a2, $s4
-    jal   draw_sprite
+    addu  $a3, $a3, $t4
+    subu  $t0, $t0, $t1                 # Time since the burst began.
+    sltiu $t0, $t0, BUBBLE_POP_FRAME_MS
+    la    $a2, bubble_pop_flash_pixels
+    bne   $t0, $zero, mark_effect_tiles
+    nop
+    la    $a2, bubble_pop_sparks_pixels
+
+mark_effect_tiles:
+    sltiu $t0, $a1, BOARD_BOTTOM_Y
+    beq   $t0, $zero, next_bubble_effect
+    nop
+    srl   $t0, $a1, 4
+    addiu $t0, $t0, -1                  # Board row under the top of the moving sprite.
+    li    $t1, PLAYFIELD_COLS
+    mul   $t0, $t0, $t1
+    addu  $t0, $t0, $s3
+    la    $t2, effect_dirty_tiles
+    addu  $t2, $t2, $t0
+    li    $t3, 1
+    sb    $t3, 0($t2)
+    andi  $t4, $a1, 15
+    beq   $t4, $zero, paint_bubble_effect
+    nop
+    addu  $t0, $t0, $t1                 # Sprite crosses into the tile one row lower.
+    sltiu $t0, $t0, BOARD_CELLS
+    beq   $t0, $zero, paint_bubble_effect
+    nop
+    addu  $t2, $t2, $t1
+    sb    $t3, 0($t2)
+
+paint_bubble_effect:
+    jal   draw_board_effect_sprite
     nop
 
-bubble_pop_draw_next:
-    addiu $s2, $s2, 4
-    addiu $s3, $s3, 1
-    addiu $s1, $s1, 1
-    li    $t0, PLAYFIELD_COLS
-    blt   $s1, $t0, bubble_pop_draw_cell
-    nop
-    addiu $s0, $s0, 1
-    li    $t0, PLAYFIELD_ROWS
-    blt   $s0, $t0, bubble_pop_draw_row
+next_bubble_effect:
+    addiu $s0, $s0, 16
+    j     draw_bubble_effect
     nop
 
-    jal   draw_player                   # Player and held bubbles stay above the effects.
+expire_bubble_effect:
+    addiu $s1, $s1, -16                 # Fill the expired slot with the last live record.
+    lw    $t0, 0($s1)
+    lw    $t1, 4($s1)
+    lw    $t2, 8($s1)
+    lw    $t3, 12($s1)
+    sw    $t0, 0($s0)
+    sw    $t1, 4($s0)
+    sw    $t2, 8($s0)
+    sw    $t3, 12($s0)
+    j     draw_bubble_effect            # Process the record that moved into this slot.
     nop
-    lw    $s4, 0($sp)
+
+draw_bubble_effects_done:
+    la    $t0, bubble_effects
+    subu  $t0, $s1, $t0
+    srl   $t0, $t0, 4
+    sw    $t0, bubble_effect_count
     lw    $s3, 4($sp)
     lw    $s2, 8($sp)
     lw    $s1, 12($sp)
     lw    $s0, 16($sp)
     lw    $ra, 20($sp)
     addiu $sp, $sp, 24
+
+draw_bubble_effects_empty:
     jr    $ra
     nop
 
 # Begin with clear match_marks. Flood from the frame through all colours, then
-# mark the disconnected bubbles as one delayed pop batch.
+# mark the disconnected bubbles as one falling batch.
 drop_unsupported_bubbles:
     addiu $sp, $sp, -24
     sw    $ra, 20($sp)
@@ -1200,8 +1364,8 @@ support_sweep:
     bgtz  $t2, support_sweep
     nop
 
-    li    $a0, UNSUPPORTED_POP_DELAY_MS
-    jal   animate_marked_bubbles
+    li    $a0, BUBBLE_FALL_MS
+    jal   queue_marked_bubbles
     nop
 
     lw    $s3, 4($sp)
@@ -1362,69 +1526,327 @@ draw_unit_col_loop:
     nop
 
 ##############################################################################
-# 12 | Player and held-bubble overlay
+# 12 | Player and staff charge
 ##############################################################################
-# draw_player reads player_col, held_count, and held_colour from memory.
-# It draws using logical screen coordinates, including the frame offsets.
+# Draw the wizard, then tint and grow his staff orb for held bubbles.
+# The visible charge caps at three. Throwing still uses the full held count.
 
 draw_player:
+    addiu $sp, $sp, -16
+    sw    $ra, 12($sp)
+    sw    $s0, 8($sp)
+    sw    $s1, 4($sp)
 
-    addiu $sp, $sp, -20
-    sw $ra, 16($sp)
-    sw $s0, 12($sp)
-    sw $s1, 8($sp)
-    sw $s2, 4($sp)
-    sw $s3, 0($sp)
+    lw    $s0, player_col
+    addiu $s0, $s0, 1                   # Include the left frame column.
+    sll   $s0, $s0, 4                   # Bitmap x.
+    li    $s1, PLAYER_ROW
+    sll   $s1, $s1, 4                   # Bitmap y.
 
-    lw $s1, player_col                  # $s1 = player's zero-based board column.
-
-    addiu $a0, $s1, 1           # Screen column, including the left border
-    sll   $a0, $a0, 4           # Bitmap x = screen column × 16
-
-    li    $a1, PLAYER_ROW
-    sll   $a1, $a1, 4           # Bitmap y = screen row × 16
-
+    move  $a0, $s0
+    move  $a1, $s1
     la    $a2, art_player_pixels
     la    $a3, art_player_pal
     jal   draw_sprite
     nop
 
-    lw $s2, held_count                  # $s2 = held bubbles left to draw.
-    lw $s3, held_colour                 # $s3 = shared colour ID of the held stack.
-
-    beq $s2, $zero, draw_player_finished
+    lw    $t0, held_count
+    blez  $t0, draw_player_finished     # The base art already has the normal staff.
+    nop
+    lw    $t1, held_colour
+    addiu $t1, $t1, -1                  # Colour IDs 1–4 map to palette rows 0–3.
+    sltiu $t2, $t1, 4
+    beq   $t2, $zero, draw_player_finished
     nop
 
-    beq $s3, $zero, draw_player_finished
+    sltiu $t2, $t0, 3
+    bne   $t2, $zero, draw_player_charge
     nop
+    li    $t0, 3                        # Show max charge for three or more.
 
-    li $s0, PLAYER_ROW
-    addiu $s0, $s0, -1                  # Start the held stack immediately above the player.
-
-# The loop stops by held count. There is no separate top-row check here.
-draw_player_held_loop:
-    move $a0, $s0                       # $a0 = current logical row of the held stack.
-    addiu $a1, $s1, 1                   # $a1 = same logical screen column as the player.
-    move $a2, $s3                       # $a2 = held bubble colour.
-
-    jal draw_bubble
-    nop
-
-    addiu $s0, $s0, -1                  # Move one logical row up for the next held bubble.
-    addiu $s2, $s2, -1                  # One fewer held bubble left to draw.
-
-    bgtz $s2, draw_player_held_loop
+draw_player_charge:
+    addiu $t0, $t0, -1
+    sll   $t0, $t0, 8                   # Each charge frame uses 256 bytes.
+    la    $a2, art_staff_charge_frames
+    addu  $a2, $a2, $t0
+    sll   $t1, $t1, 4                   # Each colour palette uses 16 bytes.
+    la    $a3, bubble_pop_palettes
+    addu  $a3, $a3, $t1
+    move  $a0, $s0
+    move  $a1, $s1
+    jal   draw_sprite
     nop
 
 draw_player_finished:
-    lw $s3, 0($sp)
-    lw $s2, 4($sp)
-    lw $s1, 8($sp)
-    lw $s0, 12($sp)
-    lw $ra, 16($sp)
-    addiu $sp, $sp, 20
+    lw    $s1, 4($sp)
+    lw    $s0, 8($sp)
+    lw    $ra, 12($sp)
+    addiu $sp, $sp, 16
+    jr    $ra
+    nop
 
-    jr $ra
+# Mark the leading bubble's landing cell, then dot the path to the wizard.
+# Empty hands preview a single bubble in grey.
+draw_throw_guide:
+    addiu $sp, $sp, -16
+    sw    $ra, 12($sp)
+    sw    $s0, 8($sp)
+    sw    $s1, 4($sp)
+    sw    $s2, 0($sp)
+
+    lw    $a1, held_count
+    bne   $a1, $zero, draw_throw_guide_held_tint
+    nop
+    li    $a1, 1                        # Preview a single bubble when empty-handed.
+    li    $s2, AIM_EMPTY_TINT
+    j     draw_throw_guide_landing
+    nop
+
+draw_throw_guide_held_tint:
+    lw    $t0, held_colour
+    addiu $t0, $t0, -1
+    sltiu $t1, $t0, 4
+    beq   $t1, $zero, draw_throw_guide_restore
+    nop
+    sll   $t0, $t0, 4
+    la    $t1, bubble_pop_palettes
+    addu  $t1, $t1, $t0
+    lw    $s2, 8($t1)                   # Use the bubble colour's bright accent.
+
+draw_throw_guide_landing:
+    lw    $a0, player_col
+    jal   find_throw_landing
+    nop
+    bltz  $v0, draw_throw_guide_restore # The whole held stack must fit.
+    nop
+
+    lw    $s0, player_col
+    addiu $s0, $s0, 1                   # Include the left frame.
+    sll   $s0, $s0, 4
+    addiu $s0, $s0, 7                   # Centre the path in the bubble's column.
+    addiu $s1, $v0, 1                   # Include the top frame.
+    sll   $s1, $s1, 4
+    addiu $s1, $s1, 4                   # Place the aim mark near the top of the landing cell.
+
+    addiu $a0, $s0, -4
+    move  $a1, $s1
+    li    $a2, 9                        # A wider mark shows the landing cell.
+    move  $a3, $s2
+    jal   blend_aim_mark
+    nop
+
+    addiu $s1, $s1, 6                   # Leave a gap before the first dot.
+
+draw_throw_guide_dot:
+    li    $t0, AIM_LAST_DOT_Y
+    bgt   $s1, $t0, draw_throw_guide_restore
+    nop
+    addiu $a0, $s0, -1
+    move  $a1, $s1
+    li    $a2, 3
+    move  $a3, $s2
+    jal   blend_aim_mark
+    nop
+    addiu $s1, $s1, AIM_DOT_STEP
+    j     draw_throw_guide_dot
+    nop
+
+draw_throw_guide_restore:
+    lw    $s2, 0($sp)
+    lw    $s1, 4($sp)
+    lw    $s0, 8($sp)
+    lw    $ra, 12($sp)
+    addiu $sp, $sp, 16
+    jr    $ra
+    nop
+
+# Blend a two-pixel-high mark with the original mural. $a0/$a1 are bitmap
+# x/y, $a2 is the width, and $a3 is the tint. The guide crosses empty cells,
+# so sampling the mural keeps the tint stable across repeated redraws.
+blend_aim_mark:
+    sll   $t0, $a1, 8
+    addu  $t0, $t0, $a0                 # Mural pixel index = y * 256 + x.
+    la    $t1, art_mural_pixels
+    addu  $t1, $t1, $t0
+    sll   $t0, $t0, 2                   # Each framebuffer pixel is a word.
+    lw    $t2, ADDR_DSPL
+    addu  $t2, $t2, $t0
+    la    $t3, art_mural_pal
+    li    $t4, 2                        # Rows left in this mark.
+    li    $t9, 0x00FEFEFE               # Keep RGB channels separate when shifting.
+
+blend_aim_row:
+    move  $t0, $a2                      # Pixels left in the row.
+    move  $t5, $t1                      # Mural cursor.
+    move  $t6, $t2                      # Framebuffer cursor.
+
+blend_aim_pixel:
+    lbu   $t7, 0($t5)
+    sll   $t7, $t7, 2
+    addu  $t7, $t7, $t3
+    lw    $t7, 0($t7)                   # Original packed RGB from the mural.
+    and   $t8, $t7, $a3                 # Bits common to both colours.
+    xor   $t7, $t7, $a3                 # Average the differing bits.
+    and   $t7, $t7, $t9
+    srl   $t7, $t7, 1
+    addu  $t7, $t7, $t8                 # Floor of (mural + tint) / 2 in each channel.
+    sw    $t7, 0($t6)
+    addiu $t5, $t5, 1
+    addiu $t6, $t6, 4
+    addiu $t0, $t0, -1
+    bgtz  $t0, blend_aim_pixel
+    nop
+
+    addiu $t1, $t1, 256
+    addiu $t2, $t2, 1024
+    addiu $t4, $t4, -1
+    bgtz  $t4, blend_aim_row
+    nop
+    jr    $ra
+    nop
+
+# Draw the stack just outside the right frame on the player's row. For counts
+# beyond the available tiles, a single icon and a multiplier show the exact total.
+draw_held_bubbles:
+    lw    $t0, held_count
+    lw    $t1, held_colour
+    lw    $t2, last_drawn_held_count
+    xor   $t2, $t2, $t0
+    lw    $t3, last_drawn_held_colour
+    xor   $t3, $t3, $t1
+    or    $t2, $t2, $t3
+    beq   $t2, $zero, draw_held_bubbles_done
+    nop
+    sw    $t0, last_drawn_held_count
+    sw    $t1, last_drawn_held_colour
+
+    addiu $sp, $sp, -32
+    sw    $ra, 28($sp)
+    sw    $s0, 24($sp)
+    sw    $s1, 20($sp)
+    sw    $s2, 16($sp)
+    move  $s0, $t0                      # Held count.
+    move  $s1, $t1                      # Held colour.
+    li    $s2, FRAME_COLS              # First tile past the right border.
+
+clear_held_tile:
+    li    $a0, PLAYER_ROW
+    move  $a1, $s2
+    jal   restore_mural_tile
+    nop
+    addiu $s2, $s2, 1
+    addiu $t0, $s2, -FRAME_COLS
+    sltiu $t0, $t0, HELD_DISPLAY_COLS
+    bne   $t0, $zero, clear_held_tile
+    nop
+
+    beq   $s0, $zero, draw_held_bubbles_restore
+    nop
+    sltiu $t0, $s0, 8
+    beq   $t0, $zero, draw_held_multiplier
+    nop
+    li    $s2, FRAME_COLS
+
+draw_held_icon:
+    li    $a0, PLAYER_ROW
+    move  $a1, $s2
+    move  $a2, $s1
+    jal   draw_bubble
+    nop
+    addiu $s2, $s2, 1
+    addiu $s0, $s0, -1
+    bgtz  $s0, draw_held_icon
+    nop
+    j     draw_held_bubbles_restore
+    nop
+
+draw_held_multiplier:
+    li    $a0, PLAYER_ROW
+    li    $a1, FRAME_COLS
+    move  $a2, $s1
+    jal   draw_bubble
+    nop
+    li    $a0, 164                      # Leave four pixels between the icon and ×.
+    li    $a1, 10                       # Multiplication-sign glyph.
+    jal   draw_held_glyph
+    nop
+
+    move  $s1, $sp                      # Save the digits in reverse order in the local frame.
+    li    $t0, 10
+
+save_held_digit:
+    divu  $s0, $t0
+    mflo  $s0
+    mfhi  $t1
+    sb    $t1, 0($s1)
+    addiu $s1, $s1, 1
+    bne   $s0, $zero, save_held_digit
+    nop
+    li    $s2, 172                      # First digit starts one glyph after ×.
+
+draw_held_digit:
+    addiu $s1, $s1, -1
+    lbu   $a1, 0($s1)
+    move  $a0, $s2
+    jal   draw_held_glyph
+    nop
+    addiu $s2, $s2, 8
+    bne   $s1, $sp, draw_held_digit
+    nop
+
+draw_held_bubbles_restore:
+    lw    $s2, 16($sp)
+    lw    $s1, 20($sp)
+    lw    $s0, 24($sp)
+    lw    $ra, 28($sp)
+    addiu $sp, $sp, 32
+
+draw_held_bubbles_done:
+    jr    $ra
+    nop
+
+# $a0 = bitmap x, $a1 = glyph index. Draw a 3-by-5 glyph at double size.
+draw_held_glyph:
+    li    $t0, PLAYER_ROW
+    sll   $t0, $t0, 4
+    addiu $t0, $t0, 3                   # Centre ten bitmap rows in the 16-pixel tile.
+    sll   $t0, $t0, 8
+    addu  $t0, $t0, $a0
+    sll   $t0, $t0, 2
+    lw    $t1, ADDR_DSPL
+    addu  $t0, $t0, $t1                 # Address of the glyph's top-left pixel.
+    li    $t1, 5
+    mul   $t1, $a1, $t1
+    la    $t2, held_count_glyphs
+    addu  $t2, $t2, $t1
+    li    $t1, 5                       # Glyph rows left.
+    li    $t7, 0x00FFE6AA              # Warm gold to match the frame.
+
+draw_held_glyph_row:
+    lbu   $t3, 0($t2)
+    li    $t4, 4                       # Test the highest of the three bits first.
+    move  $t5, $t0
+
+draw_held_glyph_pixel:
+    and   $t6, $t3, $t4
+    beq   $t6, $zero, draw_held_glyph_next
+    nop
+    sw    $t7, 0($t5)
+    sw    $t7, 4($t5)
+    sw    $t7, 1024($t5)
+    sw    $t7, 1028($t5)
+
+draw_held_glyph_next:
+    addiu $t5, $t5, 8
+    srl   $t4, $t4, 1
+    bne   $t4, $zero, draw_held_glyph_pixel
+    nop
+    addiu $t2, $t2, 1
+    addiu $t0, $t0, 2048
+    addiu $t1, $t1, -1
+    bgtz  $t1, draw_held_glyph_row
+    nop
+    jr    $ra
     nop
 
 ##############################################################################
@@ -1510,6 +1932,42 @@ grab_bubbles_finished:
 ##############################################################################
 # 14 | Throw bubbles and trigger connected matches
 ##############################################################################
+# $a0 = column, $a1 = held count. On success, $v0 is the first landing row
+# and $v1 is the address of that cell. $v0 = -1 if the stack cannot fit.
+find_throw_landing:
+    li    $v0, PLAYFIELD_ROWS
+    li    $t0, PLAYFIELD_COLS
+    mul   $t1, $v0, $t0
+    addu  $t1, $t1, $a0
+    sll   $t1, $t1, 2
+    la    $v1, board
+    addu  $v1, $v1, $t1                 # Start just after the board in this column.
+    sll   $t0, $t0, 2                   # Bytes between rows in board memory.
+
+find_throw_stack:
+    beq   $v0, $zero, check_throw_fit   # Empty column: land in row zero.
+    nop
+    subu  $t1, $v1, $t0                 # Inspect the cell above the candidate.
+    lw    $t2, 0($t1)
+    bne   $t2, $zero, check_throw_fit   # Land just below the lowest occupied cell.
+    nop
+    move  $v1, $t1
+    addiu $v0, $v0, -1
+    j     find_throw_stack
+    nop
+
+check_throw_fit:
+    li    $t1, PLAYFIELD_ROWS
+    subu  $t1, $t1, $v0                 # Number of free rows below the stack.
+    sltu  $t2, $t1, $a1
+    beq   $t2, $zero, find_throw_done
+    nop
+    li    $v0, -1
+
+find_throw_done:
+    jr    $ra
+    nop
+
 # throw_bubbles places the held stack below the lowest occupied cell in the target
 # column. A vertical triple at the landing point seeds the recursive flood fill.
 # Returns $v0 = 1 after placement, or 0 if the held stack could not be placed.
@@ -1535,42 +1993,14 @@ throw_bubbles:
 
     lw $s2, player_col                  # $s2 = target board column.
 
-    la $s4, board                       # $s4 = board base until the placement address is formed.
-    li $s3, PLAYFIELD_ROWS
-    addiu $s3, $s3, -1                  # $s3 = search row, starting from the bottom.
-
-throw_find_stack:
-    bltz $s3, throw_position_found      # If the search passed row 0, the column is empty.
+    move $a0, $s2
+    move $a1, $s0
+    jal  find_throw_landing             # Use the same landing calculation as the aim guide.
     nop
-
-    li $t0, PLAYFIELD_COLS
-    mul $t1, $s3, $t0                   # $t1 = index of the row's first cell.
-    addu $t1, $t1, $s2                  # $t1 = index of the cell in the target column.
-    sll $t1, $t1, 2                     # Convert the cell index to a byte offset.
-    addu $t2, $s4, $t1                  # $t2 = candidate cell address.
-
-    lw $t3, 0($t2)                      # $t3 = candidate colour ID.
-    bne $t3, $zero, throw_position_found  # First occupied cell from the bottom anchors the throw.
+    bltz $v0, throw_failed
     nop
-
-    addiu $s3, $s3, -1                  # Search the same column one row higher.
-    j throw_find_stack
-    nop
-
-throw_position_found:
-    addiu $s3, $s3, 1                   # $s3 = first placement row (0 if the column was empty).
-
-    addu $t0, $s3, $s0                  # $t0 = first row after the entire proposed throw.
-    li $t1, PLAYFIELD_ROWS
-
-    bgt $t0, $t1, throw_failed          # Reject the throw if the last bubble would be past row 13.
-    nop
-
-    li $t0, PLAYFIELD_COLS
-    mul $t1, $s3, $t0
-    addu $t1, $t1, $s2
-    sll $t1, $t1, 2
-    addu $s4, $s4, $t1                  # $s4 = address of the first bubble to place.
+    move $s3, $v0                       # First placement row, also the flood-fill seed.
+    move $s4, $v1                       # Address of the first bubble to place.
 
 # $s4 advances by 28 bytes per bubble. On exit it points one row below
 # the last placed bubble. $s3 still holds the first placed row.
@@ -1753,7 +2183,7 @@ game_loop:
     jal check_keyboard_inputs           # Poll keyboard status and return the character in $v0.
     nop
 
-    beq $v0, $zero, game_loop_continue  # Idle iteration: skip repaint and go straight to sleep.
+    beq $v0, $zero, game_loop_idle      # Let active animations tick even when there is no input.
     nop
 
     move $a0, $v0                       # $a0 = character passed to handle_key.
@@ -1799,21 +2229,32 @@ advance_timed_wave:
 ##############################################################################
 # 18 | Repaint and frame pacing
 ##############################################################################
-# The board draws first. The player overlays it because both use the last
-# interior row. The sleep path also serves idle input polls.
+# The board draws first, then the aim guide, moving bubbles, and wizard. During
+# idle animation ticks only tiles touched by the previous effect frame need repainting.
 
 game_loop_draw:
-    jal draw_board                      # Paint board cells first, restoring the previous overlay area.
+    jal draw_board
     nop
 
-    jal draw_player                     # Paint the player and held bubbles above the board image.
+    jal draw_held_bubbles
     nop
 
-    j game_loop_continue
+    j game_loop_draw_overlays
     nop
 
-repaint_player:
-    jal draw_player
+game_loop_idle:
+    lw    $t0, bubble_effect_count
+    beq   $t0, $zero, game_loop_continue
+    nop
+    jal   draw_dirty_board
+    nop
+
+game_loop_draw_overlays:
+    jal   draw_throw_guide
+    nop
+    jal   draw_bubble_effects
+    nop
+    jal   draw_player
     nop
 
 game_loop_continue:
