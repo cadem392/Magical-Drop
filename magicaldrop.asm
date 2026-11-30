@@ -57,6 +57,8 @@
 
 .eqv PLAYER_ROW                 14      # Player's logical screen row, inside the bottom border.
 .eqv WAVE_INTERVAL_MS           5000   # Real-time interval between new bubble rows.
+.eqv UNSUPPORTED_POP_DELAY_MS    500    # Hold detached groups in place before they burst.
+.eqv BUBBLE_POP_FRAME_MS         75     # Time per burst animation frame.
 
 ##############################################################################
 # 02 | Data layout
@@ -318,6 +320,50 @@ art_frame_corner_bl:
 
     .align 2
 
+# ----------------------------------------------------------------------------
+# Bubble pop frames. Index 0 is transparent, 1–3 are progressively brighter.
+bubble_pop_palettes:
+    .word 0x00000000, 0x00EE626D, 0x00FFAC9A, 0x00FFF4DA   # Ember
+    .word 0x00000000, 0x0043BA86, 0x00A7F0BD, 0x00ECFFE4   # Verdant
+    .word 0x00000000, 0x00588CDB, 0x009CD8F9, 0x00ECFBFF   # Tide
+    .word 0x00000000, 0x00EFA844, 0x00FFE299, 0x00FFF8DD   # Dawn
+
+bubble_pop_flash_pixels:
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 2, 3, 3, 3, 3, 2, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 2, 3, 3, 3, 0, 0, 3, 3, 3, 1, 0, 0, 0
+    .byte 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 0
+    .byte 0, 0, 2, 3, 0, 2, 0, 3, 3, 0, 2, 0, 2, 1, 0, 0
+    .byte 0, 0, 3, 3, 0, 0, 2, 3, 3, 2, 0, 0, 2, 1, 0, 0
+    .byte 0, 0, 3, 0, 0, 3, 3, 3, 3, 3, 3, 0, 0, 1, 0, 0
+    .byte 0, 0, 3, 0, 0, 3, 3, 3, 3, 3, 3, 0, 0, 1, 0, 0
+    .byte 0, 0, 3, 3, 0, 0, 2, 3, 3, 2, 0, 0, 2, 1, 0, 0
+    .byte 0, 0, 2, 3, 0, 2, 0, 3, 3, 0, 2, 0, 2, 1, 0, 0
+    .byte 0, 0, 0, 3, 2, 0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 0
+    .byte 0, 0, 0, 1, 1, 2, 2, 0, 0, 2, 2, 1, 1, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+
+bubble_pop_sparks_pixels:
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 3, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 3, 0, 0
+    .byte 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0
+    .byte 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 0
+    .byte 0, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0
+    .byte 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0
+    .byte 0, 0, 3, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 3, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0
+    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+
 ##############################################################################
 # 03 | Player and game state
 ##############################################################################
@@ -349,8 +395,8 @@ game_over:
 ##############################################################################
 # Both arrays are row-major: index = row * PLAYFIELD_COLS + column.
 # board stores a four-byte colour ID per cell. match_marks stores a one-byte
-# flag at the same index (0 = unmarked, 1 = marked). Matching and the frame
-# support check each clear their marks before returning to gameplay.
+# flag at the same index (0 = unmarked, 1 = marked). The frame support check
+# temporarily uses it for visited cells, then repurposes it for the pop batch.
 
     .align 2
 
@@ -930,70 +976,169 @@ detect_match_next_col:
     jr $ra
     nop
 
-# remove_marked_bubbles clears marked cells and consumes their byte markers.
-# After a clear, it removes disconnected groups before repainting.
+# Pop matched bubbles immediately, then check the remaining board for support.
 # Returns the number of matched bubbles in $v0.
 remove_marked_bubbles:
+    addiu $sp, $sp, -8
+    sw    $ra, 4($sp)
 
-    addiu $sp, $sp, -20                 # Save $ra and the four registers used across drawing.
-    sw $ra, 16($sp)
-    sw $s0, 12($sp)
-    sw $s1, 8($sp)
-    sw $s2, 4($sp)
-    sw $s3, 0($sp)
-
-    la $s0, board                       # $s0 = cursor over board words.
-    la $s1, match_marks                 # $s1 = cursor over marker bytes.
-
-    li $s2, 98                          # $s2 = cells left to inspect.
-
-    li $s3, 0                           # $s3 = number of removed bubbles.
-
-remove_marked_loop:
-    lbu $t0, 0($s1)                     # $t0 = marker for the current board cell.
-
-    beq $t0, $zero, remove_marked_next  # Keep the board cell if its marker is clear.
+    move  $a0, $zero
+    jal   animate_marked_bubbles
     nop
 
-    sw $zero, 0($s0)                    # Clear the marked board cell.
-    sb $zero, 0($s1)                    # Consume the marker so it cannot affect a later throw.
-
-    addiu $s3, $s3, 1                   # Increment the removal count.
-
-remove_marked_next:
-    addiu $s0, $s0, 4                   # Next board cell is one word away.
-
-    addiu $s1, $s1, 1                   # Next marker is one byte away.
-
-    addiu $s2, $s2, -1
-
-    bgtz $s2, remove_marked_loop
+    beq   $v0, $zero, remove_marked_finished
     nop
-
-    beq $s3, $zero, remove_marked_finished  # Skip the board redraw if no cells were removed.
+    sw    $v0, 0($sp)                   # Keep the match count across the support check.
+    jal   drop_unsupported_bubbles
     nop
-
-    jal drop_unsupported_bubbles
-    nop
-
-    jal draw_board
-    nop
+    lw    $v0, 0($sp)
 
 remove_marked_finished:
-    move $v0, $s3                       # $v0 = number of cleared cells.
+    lw    $ra, 4($sp)
+    addiu $sp, $sp, 8
+    jr    $ra
+    nop
 
-    lw $s3, 0($sp)
-    lw $s2, 4($sp)
-    lw $s1, 8($sp)
-    lw $s0, 12($sp)
-    lw $ra, 16($sp)
-    addiu $sp, $sp, 20
+# Animate every marked cell as one batch. $a0 is the delay before the burst.
+# Bubbles keep their colours until the last frame. Then remove them and their markers.
+animate_marked_bubbles:
+    la    $t0, match_marks
+    li    $t1, 98
 
-    jr $ra
+bubble_pop_find_batch:
+    lbu   $t2, 0($t0)
+    bne   $t2, $zero, bubble_pop_animate
+    nop
+    addiu $t0, $t0, 1
+    addiu $t1, $t1, -1
+    bgtz  $t1, bubble_pop_find_batch
+    nop
+    move  $v0, $zero                    # No affected cells, so return without waiting.
+    jr    $ra
+    nop
+
+bubble_pop_animate:
+    addiu $sp, $sp, -8
+    sw    $ra, 4($sp)
+    sw    $a0, 0($sp)
+
+    jal   draw_board                    # Show the current board before the burst.
+    nop
+    jal   draw_player
+    nop
+    lw    $a0, 0($sp)
+    beq   $a0, $zero, bubble_pop_flash
+    nop
+    li    $v0, 32
+    syscall                             # One shared delay for all detached bubbles.
+
+bubble_pop_flash:
+    la    $a0, bubble_pop_flash_pixels
+    jal   draw_bubble_pop_frame
+    nop
+    li    $v0, 32
+    li    $a0, BUBBLE_POP_FRAME_MS
+    syscall
+
+    la    $a0, bubble_pop_sparks_pixels
+    jal   draw_bubble_pop_frame
+    nop
+    li    $v0, 32
+    li    $a0, BUBBLE_POP_FRAME_MS
+    syscall
+
+    la    $t0, board
+    la    $t1, match_marks
+    li    $t2, 98
+    move  $v0, $zero
+
+bubble_pop_clear_cell:
+    lbu   $t3, 0($t1)
+    beq   $t3, $zero, bubble_pop_next_cell
+    nop
+    sw    $zero, 0($t0)
+    sb    $zero, 0($t1)
+    addiu $v0, $v0, 1
+
+bubble_pop_next_cell:
+    addiu $t0, $t0, 4
+    addiu $t1, $t1, 1
+    addiu $t2, $t2, -1
+    bgtz  $t2, bubble_pop_clear_cell
+    nop
+
+    lw    $ra, 4($sp)
+    addiu $sp, $sp, 8
+    jr    $ra
+    nop
+
+# $a0 selects the flash or sparks pixel list. Paint just the affected tiles.
+draw_bubble_pop_frame:
+    addiu $sp, $sp, -24
+    sw    $ra, 20($sp)
+    sw    $s0, 16($sp)
+    sw    $s1, 12($sp)
+    sw    $s2, 8($sp)
+    sw    $s3, 4($sp)
+    sw    $s4, 0($sp)
+
+    li    $s0, 0                        # Board row.
+    la    $s2, board
+    la    $s3, match_marks
+    move  $s4, $a0                      # Source image for every marked cell.
+
+bubble_pop_draw_row:
+    li    $s1, 0                        # Board column.
+
+bubble_pop_draw_cell:
+    lbu   $t0, 0($s3)
+    beq   $t0, $zero, bubble_pop_draw_next
+    nop
+
+    addiu $a0, $s0, 1                   # Logical screen row, including the frame.
+    addiu $a1, $s1, 1                   # Logical screen column.
+    jal   restore_mural_tile
+    nop
+
+    lw    $t0, 0($s2)
+    addiu $t0, $t0, -1                  # Bubble colour IDs 1–4 map to entries 0–3.
+    sll   $t0, $t0, 4                   # Four palette words per colour.
+    la    $a3, bubble_pop_palettes
+    addu  $a3, $a3, $t0
+    addiu $a0, $s1, 1
+    sll   $a0, $a0, 4                   # Bitmap x.
+    addiu $a1, $s0, 1
+    sll   $a1, $a1, 4                   # Bitmap y.
+    move  $a2, $s4
+    jal   draw_sprite
+    nop
+
+bubble_pop_draw_next:
+    addiu $s2, $s2, 4
+    addiu $s3, $s3, 1
+    addiu $s1, $s1, 1
+    li    $t0, PLAYFIELD_COLS
+    blt   $s1, $t0, bubble_pop_draw_cell
+    nop
+    addiu $s0, $s0, 1
+    li    $t0, PLAYFIELD_ROWS
+    blt   $s0, $t0, bubble_pop_draw_row
+    nop
+
+    jal   draw_player                   # Player and held bubbles stay above the effects.
+    nop
+    lw    $s4, 0($sp)
+    lw    $s3, 4($sp)
+    lw    $s2, 8($sp)
+    lw    $s1, 12($sp)
+    lw    $s0, 16($sp)
+    lw    $ra, 20($sp)
+    addiu $sp, $sp, 24
+    jr    $ra
     nop
 
 # Begin with clear match_marks. Flood from the frame through all colours, then
-# erase unmarked bubbles in place and clear the scratch markers for matching.
+# mark the disconnected bubbles as one delayed pop batch.
 drop_unsupported_bubbles:
     addiu $sp, $sp, -24
     sw    $ra, 20($sp)
@@ -1044,16 +1189,19 @@ support_next_cell:
 
 support_sweep:
     lbu   $t3, 0($t1)
-    bne   $t3, $zero, support_sweep_next # Supported bubbles keep their positions.
-    nop
-    sw    $zero, 0($t0)
-
-support_sweep_next:
-    sb    $zero, 0($t1)
+    sltiu $t3, $t3, 1                   # Previously unmarked means unsupported.
+    lw    $t4, 0($t0)
+    sltu  $t4, $zero, $t4               # Only occupied cells can pop.
+    and   $t3, $t3, $t4
+    sb    $t3, 0($t1)                   # Keep only the markers for detached bubbles.
     addiu $t0, $t0, 4
     addiu $t1, $t1, 1
     addiu $t2, $t2, -1
     bgtz  $t2, support_sweep
+    nop
+
+    li    $a0, UNSUPPORTED_POP_DELAY_MS
+    jal   animate_marked_bubbles
     nop
 
     lw    $s3, 4($sp)
@@ -1352,9 +1500,6 @@ grab_finish:
     jal drop_unsupported_bubbles        # A grab can also cut a group's path to the frame.
     nop
 
-    jal draw_board
-    nop
-
 grab_bubbles_finished:
     lw $ra, 4($sp)
     addiu $sp, $sp, 8
@@ -1441,23 +1586,20 @@ throw_place_loop:
     sw $zero, held_colour               # Clear the held colour after all placements succeed.
     sw $zero, held_count                # Clear the number of held bubbles.
 
-    jal draw_player                     # Refresh the player overlay after emptying the held stack.
-    nop
-
     # The final bubble is at $s4 - 28. Check the two rows above it before flooding.
     # The probe at $s4 - 84 is the higher of the two prior cells.
     addiu $t0, $s4, -84                 # $t0 = two rows above the last placed bubble.
     la    $t1, board                    # $t1 = lower address bound of the board.
     sltu  $t2, $t0, $t1                 # $t2 = 1 if the candidate address is before board.
-    bne   $t2, $zero, throw_redraw      # Skip the match check before any out-of-bounds read.
+    bne   $t2, $zero, throw_succeeded   # Skip the match check before any out-of-bounds read.
     nop
 
     lw    $t2, 0($t0)                   # $t2 = colour two rows above the last placed bubble.
-    bne   $t2, $s1, throw_redraw
+    bne   $t2, $s1, throw_succeeded
     nop
 
     lw    $t2, 28($t0)                  # $t2 = colour one row above the last placed bubble.
-    bne   $t2, $s1, throw_redraw
+    bne   $t2, $s1, throw_succeeded
     nop
 
     move  $a0, $s3                      # $a0 = first placed row, saved throughout placement.
@@ -1469,10 +1611,7 @@ throw_place_loop:
     jal   remove_marked_bubbles         # Clear the board cells marked by the flood fill.
     nop
 
-throw_redraw:
-    jal   draw_board
-    nop
-
+throw_succeeded:
     li $v0, 1                           # A placement succeeds whether or not it makes a match.
     j throw_finished
     nop
@@ -1574,9 +1713,6 @@ handle_D_press:
 
 handle_S_press:
     jal grab_bubbles
-    nop
-
-    jal draw_player
     nop
 
     j handle_key_finished
