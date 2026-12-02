@@ -8,11 +8,24 @@
 # creation, and will indicate otherwise when it is not.
 #
 ######################## Bitmap Display Configuration ########################
-# - Unit width in pixels:       TODO
-# - Unit height in pixels:      TODO
-# - Display width in pixels:    TODO
-# - Display height in pixels:   TODO
+# - Unit width in pixels:       1
+# - Unit height in pixels:      1
+# - Display width in pixels:    256
+# - Display height in pixels:   256
 # - Base Address for Display:   0x10008000 ($gp)
+##############################################################################
+
+######################## Implemented Game Features ###########################
+# Easy Features:
+# E1 - Automatic row advancement using a timer.
+# E2 - Progressive increase in row advancement speed.
+# E3 - Easy, Medium and Hard difficulty selection.
+# E6 - Pause and resume functionality.
+#
+# Hard Features:
+# H2 - Horizontal and vertical flood-fill matching.
+# H6 - Animated aiming guide on the player's current column.
+# H9 - Bubble burst, falling bubble and pulsing staff animations.
 ##############################################################################
 
 ##############################################################################
@@ -20,8 +33,8 @@
 ##############################################################################
 # Board coordinates are zero-based and exclude the border. Frame and player
 # coordinates are logical screen cells. draw_unit scales those cells to bitmap units.
-# The bitmap stride is 64 addressable units. The 9 x 16 frame at scale 3 occupies
-# 27 x 48 units. Match the simulator's stride and base address to these constants.
+# The bitmap stride is 256 addressable units. The 9 x 16 frame at scale 16 occupies
+# 144 x 256 units. Match the simulator's stride and base address to these constants.
 
 .eqv PLAYFIELD_COLS  7                  # Board width in logical cells.
 .eqv PLAYFIELD_ROWS  14                 # Board height in logical cells.
@@ -30,7 +43,7 @@
 .eqv FRAME_ROWS 16                      # Frame height, including top and bottom borders.
 
 .eqv BITMAP_SIZE_UNITS 256               # Addressable bitmap units per row.
-.eqv CELL_SCALE 16                       # Draw each logical cell as a 3 x 3 bitmap block.
+.eqv CELL_SCALE 16                       # Draw each logical cell as a 16 x 16 bitmap block.
 
 # Colour IDs are palette indices. The board uses CELL_EMPTY and the four bubble colours.
 .eqv CELL_EMPTY      0
