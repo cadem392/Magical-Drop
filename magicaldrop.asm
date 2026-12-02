@@ -4,7 +4,7 @@
 # Student 1: Cade McNelly, 1011958419
 # Student 2: Jay Bharat Mehta, 1011744230
 #
-# We assert that the code submitted here is entirely our own 
+# We assert that the code submitted here is entirely our own
 # creation, and will indicate otherwise when it is not.
 #
 ######################## Bitmap Display Configuration ########################
@@ -48,6 +48,9 @@
 .eqv KEY_W           0x77
 .eqv KEY_Q           0x71
 .eqv KEY_P           0x70
+.eqv KEY_1           0x31
+.eqv KEY_2           0x32
+.eqv KEY_3           0x33
 
 # Byte offsets into player_state.
 .eqv PLAYER_COL_OFFSET          0
@@ -57,7 +60,9 @@
 .eqv PLAYER_STATE_SIZE          16
 
 .eqv PLAYER_ROW                 14      # Player's logical screen row, inside the bottom border.
-.eqv WAVE_INTERVAL_MS           5000   # Initial interval between new bubble rows.
+.eqv WAVE_EASY_INTERVAL_MS      7000    # Initial interval on Easy difficulty.
+.eqv WAVE_INTERVAL_MS           5000    # Initial interval on Medium difficulty.
+.eqv WAVE_HARD_INTERVAL_MS      3500    # Initial interval on Hard difficulty.
 .eqv WAVE_SPEED_STEP_MS          250    # Reduce the interval after each completed wave.
 .eqv WAVE_MIN_INTERVAL_MS        2000   # Fastest permitted row advancement interval.
 .eqv BUBBLE_FALL_MS              200    # Time falling before the burst starts.
@@ -208,7 +213,7 @@ art_player_pixels:
     .byte  1,  7,  7,  4,  3,  3,  4, 11,  5,  3,  4,  4,  7,  7,  5,  1
     .byte  1,  1,  5, 13,  4,  3,  3,  1,  2,  3,  3,  4,  5,  1, 12,  1
     .byte  0,  1,  1,  8,  5,  8,  1,  0,  0,  1,  8,  5,  8,  1,  5,  1
-    
+
 art_frame_pal:
     .word 0x00000000, 0x0037243B, 0x00573225, 0x0082492F
     .word 0x00AD622F, 0x00D28B42, 0x00F0B758, 0x00FFD882
@@ -525,22 +530,65 @@ pause_message_glyphs:
     .byte 7, 4, 7, 1, 7                 # S
     .byte 7, 4, 6, 4, 7                 # E
     .byte 6, 5, 5, 5, 6                 # D
+
+# Glyph sequences for the difficulty selection menu.
+difficulty_title_glyphs:
+    .byte 6, 5, 5, 5, 6                 # D
+    .byte 7, 2, 2, 2, 7                 # I
+    .byte 7, 4, 6, 4, 4                 # F
+    .byte 7, 4, 6, 4, 4                 # F
+    .byte 7, 2, 2, 2, 7                 # I
+    .byte 7, 4, 4, 4, 7                 # C
+    .byte 5, 5, 5, 5, 7                 # U
+    .byte 4, 4, 4, 4, 7                 # L
+    .byte 7, 2, 2, 2, 2                 # T
+    .byte 5, 5, 2, 2, 2                 # Y
+
+difficulty_easy_glyphs:
+    .byte 2, 6, 2, 2, 7                 # 1
+    .byte 0, 0, 0, 0, 0                 # Space
+    .byte 7, 4, 6, 4, 7                 # E
+    .byte 2, 5, 7, 5, 5                 # A
+    .byte 7, 4, 7, 1, 7                 # S
+    .byte 5, 5, 2, 2, 2                 # Y
+
+difficulty_medium_glyphs:
+    .byte 7, 1, 7, 4, 7                 # 2
+    .byte 0, 0, 0, 0, 0                 # Space
+    .byte 5, 7, 7, 5, 5                 # M
+    .byte 7, 4, 6, 4, 7                 # E
+    .byte 6, 5, 5, 5, 6                 # D
+    .byte 7, 2, 2, 2, 7                 # I
+    .byte 5, 5, 5, 5, 7                 # U
+    .byte 5, 7, 7, 5, 5                 # M
+
+difficulty_hard_glyphs:
+    .byte 7, 1, 7, 1, 7                 # 3
+    .byte 0, 0, 0, 0, 0                 # Space
+    .byte 5, 5, 7, 5, 5                 # H
+    .byte 2, 5, 7, 5, 5                 # A
+    .byte 6, 5, 6, 5, 5                 # R
+    .byte 6, 5, 5, 5, 6                 # D
     .align 2
+
 last_drawn_held_count:
     .word 0
+
 last_drawn_held_colour:
     .word 0
+
 bubble_effect_count:
     .word 0
+
 bubble_effects:
     .space 3136                         # 196 records: colour, board index, start time, fall duration.
-
     .include "observatory-mural-data.asm"
 
 ##############################################################################
 # 05 | Startup
 ##############################################################################
-# Initialize the board, paint the frame and scene, then enter the input loop.
+# Initialize the board, select the difficulty, paint the frame and scene,
+# then start the timers and enter the input loop.
 
     .text
     .globl main
@@ -548,8 +596,14 @@ bubble_effects:
 main:
     jal initialize_board                # Clear the board and seed its starting rows.
     nop
-    
+
     jal draw_mural                      # Draw mural background
+    nop
+
+    jal select_difficulty               # Wait for the player's difficulty choice.
+    nop
+
+    jal draw_mural                      # Restore the mural before gameplay starts.
     nop
 
     jal draw_frame                      # Draw the static border.
@@ -658,7 +712,7 @@ frame_draw_tile:
 
     j     frame_next_row
     nop
-    
+
 frame_next_row:
     li    $s1, 0                        # Reset the full-row column for later use.
     addiu $s0, $s0, 1                   # Advance to the next logical screen row.
@@ -789,7 +843,7 @@ draw_sprite_bounds:
     sltu  $t2, $a1, $t1
     beq   $t2, $zero, draw_sprite_done
     nop
-    
+
     # First destination = bitmap base + 4 * (y * bitmap width + x)
     mul   $t1, $a1, $t0
     addu  $t1, $t1, $a0
@@ -829,7 +883,7 @@ draw_sprite_next_pixel:
 draw_sprite_done:
     jr    $ra
     nop
-    
+
 restore_mural_tile:
     # $a0 = logical screen row, $a1 = logical screen column
     # The caller already accounts for the frame border.
@@ -889,7 +943,7 @@ draw_bubble:
 
     j     draw_sprite
     nop
-    
+
 draw_board:
     li    $a0, 1                 # Repaint every tile after input or a wave.
     j     draw_board_tiles
@@ -924,7 +978,7 @@ draw_board_col:
 
     addiu $a0, $s0, 1            # Screen row, including top border
     addiu $a1, $s1, 1            # Screen column, including left border
-    
+
     jal restore_mural_tile
     nop
 
@@ -979,7 +1033,7 @@ draw_mural_loop:
     nop
     jr    $ra
     nop
-    
+
 
 ##############################################################################
 # 09 | Wave advancement and bottom-row check
@@ -2644,5 +2698,135 @@ clear_pause_banner_tile:
     lw    $s0, 8($sp)
     lw    $ra, 12($sp)
     addiu $sp, $sp, 16
+    jr    $ra
+    nop
+
+##############################################################################
+# 20 | Difficulty selection
+##############################################################################
+# Display the difficulty menu before gameplay starts. The selected mode sets
+# the initial wave interval. All modes retain progressive wave acceleration.
+
+select_difficulty:
+    addiu $sp, $sp, -8
+    sw    $ra, 4($sp)
+
+    jal   draw_difficulty_menu
+    nop
+
+difficulty_input_loop:
+    li    $v0, 32                       # Avoid busy polling while waiting.
+    li    $a0, 16
+    syscall
+
+    jal   check_keyboard_inputs
+    nop
+
+    li    $t0, KEY_1
+    beq   $v0, $t0, select_easy
+    nop
+
+    li    $t0, KEY_2
+    beq   $v0, $t0, select_medium
+    nop
+
+    li    $t0, KEY_3
+    beq   $v0, $t0, select_hard
+    nop
+
+    li    $t0, KEY_Q
+    beq   $v0, $t0, game_over_exit
+    nop
+
+    j     difficulty_input_loop        # Ignore keys other than 1, 2, 3 and Q.
+    nop
+
+select_easy:
+    li    $t0, WAVE_EASY_INTERVAL_MS
+    j     save_difficulty
+    nop
+
+select_medium:
+    li    $t0, WAVE_INTERVAL_MS
+    j     save_difficulty
+    nop
+
+select_hard:
+    li    $t0, WAVE_HARD_INTERVAL_MS
+
+save_difficulty:
+    sw    $t0, wave_interval_ms        # Set the starting interval for the chosen mode.
+
+    lw    $ra, 4($sp)
+    addiu $sp, $sp, 8
+    jr    $ra
+    nop
+
+# Paint a centred 128-by-128 panel over the mural.
+# Its bounds are bitmap x = 64-191 and y = 64-191.
+draw_difficulty_menu:
+    addiu $sp, $sp, -8
+    sw    $ra, 4($sp)
+
+    lw    $t0, ADDR_DSPL
+    li    $t1, 64
+    sll   $t1, $t1, 8
+    addiu $t1, $t1, 64
+    sll   $t1, $t1, 2
+    addu  $t0, $t0, $t1                 # First pixel of the menu panel.
+
+    li    $t1, 128                      # Panel rows left.
+    li    $t4, 0x00211A30               # Dark purple, matching the pause panel.
+
+draw_difficulty_menu_row:
+    move  $t2, $t0
+    li    $t3, 128                      # Pixels left in this row.
+
+draw_difficulty_menu_pixel:
+    sw    $t4, 0($t2)
+    addiu $t2, $t2, 4
+    addiu $t3, $t3, -1
+    bgtz  $t3, draw_difficulty_menu_pixel
+    nop
+
+    addiu $t0, $t0, 1024                # Advance one bitmap row.
+    addiu $t1, $t1, -1
+    bgtz  $t1, draw_difficulty_menu_row
+    nop
+
+    # Draw the centred difficulty heading.
+    li    $a0, 89
+    li    $a1, 80
+    la    $a2, difficulty_title_glyphs
+    li    $a3, 10
+    jal   draw_ui_text
+    nop
+
+    # Draw the Easy option.
+    li    $a0, 96
+    li    $a1, 112
+    la    $a2, difficulty_easy_glyphs
+    li    $a3, 6
+    jal   draw_ui_text
+    nop
+
+    # Draw the Medium option.
+    li    $a0, 96
+    li    $a1, 136
+    la    $a2, difficulty_medium_glyphs
+    li    $a3, 8
+    jal   draw_ui_text
+    nop
+
+    # Draw the Hard option.
+    li    $a0, 96
+    li    $a1, 160
+    la    $a2, difficulty_hard_glyphs
+    li    $a3, 6
+    jal   draw_ui_text
+    nop
+
+    lw    $ra, 4($sp)
+    addiu $sp, $sp, 8
     jr    $ra
     nop
