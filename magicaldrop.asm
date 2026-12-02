@@ -66,6 +66,7 @@
 .eqv AIM_DOT_STEP               8      # Bitmap rows between aiming dots.
 .eqv AIM_LAST_DOT_Y             218    # Stop a few pixels above the wizard's row.
 .eqv AIM_EMPTY_TINT             0x00B8B8B8
+.eqv AIM_FLASH_MS               500    # Time between aiming guide visibility changes.
 
 ##############################################################################
 # 02 | Data layout
@@ -451,6 +452,12 @@ held_count:
 last_wave_time_ms:
     .word 0                             # Low 32 bits of the last wave time in milliseconds.
 
+last_aim_flash_time_ms:
+    .word 0                             # Low 32 bits of the last aim visibility change.
+
+aim_guide_visible:
+    .word 1                             # 0 = hidden, 1 = visible.
+
 game_over:
     .word 0                             # 0 = running, 1 = a bubble reached the bottom row.
 
@@ -528,6 +535,7 @@ main:
     li $v0, 30                          # Start the timer after the opening scene has drawn.
     syscall
     sw $a0, last_wave_time_ms
+    sw $a0, last_aim_flash_time_ms       # Start the aiming animation from the same clock.
 
     j game_loop                         # Enter the main loop.
     nop
@@ -1585,14 +1593,43 @@ draw_player_finished:
     jr    $ra
     nop
 
+# Toggle the aiming guide when its flash interval has elapsed.
+# Returns 1 in $v0 if visibility changed, otherwise 0.
+update_aim_guide:
+    li    $v0, 30                       # Read the current wall-clock time.
+    syscall
+
+    lw    $t0, last_aim_flash_time_ms
+    subu  $t1, $a0, $t0                 # Unsigned elapsed time handles low-word wrap.
+    sltiu $t2, $t1, AIM_FLASH_MS
+
+    move  $v0, $zero                    # No visibility change by default.
+    bne   $t2, $zero, update_aim_guide_done
+    nop
+
+    sw    $a0, last_aim_flash_time_ms
+    lw    $t0, aim_guide_visible
+    xori  $t0, $t0, 1                   # Toggle between visible and hidden.
+    sw    $t0, aim_guide_visible
+    li    $v0, 1                        # The previous guide needs repainting.
+
+update_aim_guide_done:
+    jr    $ra
+    nop
+
 # Mark the leading bubble's landing cell, then dot the path to the wizard.
 # Empty hands preview a single bubble in grey.
+# The guide alternates between visible and hidden as the timer advances.
 draw_throw_guide:
     addiu $sp, $sp, -16
     sw    $ra, 12($sp)
     sw    $s0, 8($sp)
     sw    $s1, 4($sp)
     sw    $s2, 0($sp)
+
+    lw    $t0, aim_guide_visible
+    beq   $t0, $zero, draw_throw_guide_restore
+    nop
 
     lw    $a1, held_count
     bne   $a1, $zero, draw_throw_guide_held_tint
@@ -2231,18 +2268,29 @@ advance_timed_wave:
 ##############################################################################
 # The board draws first, then the aim guide, moving bubbles, and wizard. During
 # idle animation ticks only tiles touched by the previous effect frame need repainting.
+# A change in aim visibility repaints the board to remove the previous guide.
 
 game_loop_draw:
-    jal draw_board
+    jal   update_aim_guide
     nop
 
-    jal draw_held_bubbles
+game_loop_draw_board:
+    jal   draw_board
     nop
 
-    j game_loop_draw_overlays
+    jal   draw_held_bubbles
+    nop
+
+    j     game_loop_draw_overlays
     nop
 
 game_loop_idle:
+    jal   update_aim_guide
+    nop
+
+    bne   $v0, $zero, game_loop_draw_board # Repaint when the aiming guide flashes.
+    nop
+
     lw    $t0, bubble_effect_count
     beq   $t0, $zero, game_loop_continue
     nop
