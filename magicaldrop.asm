@@ -47,6 +47,7 @@
 .eqv KEY_S           0x73
 .eqv KEY_W           0x77
 .eqv KEY_Q           0x71
+.eqv KEY_P           0x70
 
 # Byte offsets into player_state.
 .eqv PLAYER_COL_OFFSET          0
@@ -478,6 +479,9 @@ last_staff_pulse_time_ms:
 staff_pulse_bright:
     .word 1                             # 0 = dim charge, 1 = bright charge.
 
+pause_start_time_ms:
+    .word 0                             # Wall-clock time when the game was paused.
+
 game_over:
     .word 0                             # 0 = running, 1 = a bubble reached the bottom row.
 
@@ -513,6 +517,14 @@ held_count_glyphs:                      # 3-bit rows for digits 0–9 and the mu
     .byte 7, 5, 7, 1, 7                 # 9
     .byte 0, 5, 2, 5, 0                 # ×
 
+# Six consecutive 3-by-5 glyphs for the pause message.
+pause_message_glyphs:
+    .byte 6, 5, 6, 4, 4                 # P
+    .byte 2, 5, 7, 5, 5                 # A
+    .byte 5, 5, 5, 5, 7                 # U
+    .byte 7, 4, 7, 1, 7                 # S
+    .byte 7, 4, 6, 4, 7                 # E
+    .byte 6, 5, 5, 5, 6                 # D
     .align 2
 last_drawn_held_count:
     .word 0
@@ -1940,6 +1952,90 @@ draw_held_glyph_next:
     jr    $ra
     nop
 
+# Draw a sequence of 3-by-5 glyphs at double size.
+# $a0 = bitmap x, $a1 = bitmap y, $a2 = glyph data, $a3 = glyph count.
+draw_ui_text:
+    addiu $sp, $sp, -24
+    sw    $ra, 20($sp)
+    sw    $s0, 16($sp)
+    sw    $s1, 12($sp)
+    sw    $s2, 8($sp)
+    sw    $s3, 4($sp)
+
+    move  $s0, $a0                      # Current bitmap x.
+    move  $s1, $a1                      # Bitmap y stays fixed.
+    move  $s2, $a2                      # Current glyph data.
+    move  $s3, $a3                      # Number of glyphs left.
+
+draw_ui_text_loop:
+    beq   $s3, $zero, draw_ui_text_done
+    nop
+
+    move  $a0, $s0
+    move  $a1, $s1
+    move  $a2, $s2
+    jal   draw_ui_glyph
+    nop
+
+    addiu $s0, $s0, 8                   # Six pixels wide with a two-pixel gap.
+    addiu $s2, $s2, 5                   # Five bytes per glyph.
+    addiu $s3, $s3, -1
+    j     draw_ui_text_loop
+    nop
+
+draw_ui_text_done:
+    lw    $s3, 4($sp)
+    lw    $s2, 8($sp)
+    lw    $s1, 12($sp)
+    lw    $s0, 16($sp)
+    lw    $ra, 20($sp)
+    addiu $sp, $sp, 24
+    jr    $ra
+    nop
+
+# $a0 = bitmap x, $a1 = bitmap y, $a2 = address of five glyph rows.
+# Each set bit becomes a 2-by-2 block of warm gold pixels.
+draw_ui_glyph:
+    sll   $t0, $a1, 8
+    addu  $t0, $t0, $a0
+    sll   $t0, $t0, 2
+    lw    $t1, ADDR_DSPL
+    addu  $t0, $t0, $t1                 # Address of the glyph's top-left pixel.
+
+    move  $t2, $a2                      # Cursor through the glyph rows.
+    li    $t1, 5                        # Glyph rows left.
+    li    $t7, 0x00FFE6AA               # Warm gold to match the frame.
+
+draw_ui_glyph_row:
+    lbu   $t3, 0($t2)
+    li    $t4, 4                        # Test the highest of the three bits first.
+    move  $t5, $t0
+
+draw_ui_glyph_pixel:
+    and   $t6, $t3, $t4
+    beq   $t6, $zero, draw_ui_glyph_next
+    nop
+
+    sw    $t7, 0($t5)
+    sw    $t7, 4($t5)
+    sw    $t7, 1024($t5)
+    sw    $t7, 1028($t5)
+
+draw_ui_glyph_next:
+    addiu $t5, $t5, 8
+    srl   $t4, $t4, 1
+    bne   $t4, $zero, draw_ui_glyph_pixel
+    nop
+
+    addiu $t2, $t2, 1
+    addiu $t0, $t0, 2048
+    addiu $t1, $t1, -1
+    bgtz  $t1, draw_ui_glyph_row
+    nop
+
+    jr    $ra
+    nop
+
 ##############################################################################
 # 13 | Grab bubbles
 ##############################################################################
@@ -2275,6 +2371,10 @@ game_loop:
     jal check_keyboard_inputs           # Poll keyboard status and return the character in $v0.
     nop
 
+    li    $t0, KEY_P
+    beq   $v0, $t0, pause_game          # Enter the pause loop before normal action dispatch.
+    nop
+
     beq $v0, $zero, game_loop_idle      # Let active animations tick even when there is no input.
     nop
 
@@ -2397,4 +2497,152 @@ game_loop_continue:
     syscall
 
     j game_loop                         # Poll the next input after sleeping.
+    nop
+
+##############################################################################
+# 19 | Pause and resume
+##############################################################################
+# The paused loop accepts only resume and quit input. Board and player state
+# stay unchanged. On resume, shift every active timer by the pause duration
+# so elapsed gameplay time excludes the time spent paused.
+
+pause_game:
+    li    $v0, 30
+    syscall
+    sw    $a0, pause_start_time_ms      # Record the beginning of the pause.
+
+    jal   draw_pause_banner
+    nop
+
+pause_game_loop:
+    li    $v0, 32                       # Avoid busy polling while paused.
+    li    $a0, 16
+    syscall
+
+    jal   check_keyboard_inputs
+    nop
+
+    li    $t0, KEY_P
+    beq   $v0, $t0, resume_game
+    nop
+
+    li    $t0, KEY_Q
+    beq   $v0, $t0, game_over_exit
+    nop
+
+    j     pause_game_loop               # Ignore all other gameplay controls.
+    nop
+
+resume_game:
+    jal   clear_pause_banner            # Restore the mural behind the message.
+    nop
+
+    li    $v0, 30
+    syscall
+
+    lw    $t0, pause_start_time_ms
+    subu  $t1, $a0, $t0                 # Total time spent paused.
+
+    lw    $t0, last_wave_time_ms
+    addu  $t0, $t0, $t1
+    sw    $t0, last_wave_time_ms        # Preserve the time remaining until the next wave.
+
+    lw    $t0, last_aim_flash_time_ms
+    addu  $t0, $t0, $t1
+    sw    $t0, last_aim_flash_time_ms
+
+    lw    $t0, last_staff_pulse_time_ms
+    addu  $t0, $t0, $t1
+    sw    $t0, last_staff_pulse_time_ms
+
+    la    $t2, bubble_effects
+    lw    $t3, bubble_effect_count      # Number of active burst or fall animations.
+
+resume_effect_loop:
+    beq   $t3, $zero, resume_game_done
+    nop
+
+    lw    $t4, 8($t2)                   # Effect start time within the current record.
+    addu  $t4, $t4, $t1
+    sw    $t4, 8($t2)
+
+    addiu $t2, $t2, 16                  # Advance to the next effect record.
+    addiu $t3, $t3, -1
+    j     resume_effect_loop
+    nop
+
+resume_game_done:
+    j     game_loop_draw                # Repaint the preserved game state and resume.
+    nop
+
+# Paint an 80-by-32 panel over the mural, outside the playing field.
+# Its bounds are bitmap x = 160-239 and y = 112-143.
+draw_pause_banner:
+    lw    $t0, ADDR_DSPL
+    li    $t1, 112
+    sll   $t1, $t1, 8
+    addiu $t1, $t1, 160
+    sll   $t1, $t1, 2
+    addu  $t0, $t0, $t1                 # First pixel of the pause panel.
+
+    li    $t1, 32                       # Panel rows left.
+    li    $t4, 0x00211A30               # Dark purple to match the mural.
+
+draw_pause_banner_row:
+    move  $t2, $t0
+    li    $t3, 80                       # Pixels left in this row.
+
+draw_pause_banner_pixel:
+    sw    $t4, 0($t2)
+    addiu $t2, $t2, 4
+    addiu $t3, $t3, -1
+    bgtz  $t3, draw_pause_banner_pixel
+    nop
+
+    addiu $t0, $t0, 1024                # Advance one bitmap row.
+    addiu $t1, $t1, -1
+    bgtz  $t1, draw_pause_banner_row
+    nop
+
+    li    $a0, 177                      # Centre the six-letter message in the panel.
+    li    $a1, 123
+    la    $a2, pause_message_glyphs
+    li    $a3, 6
+    j     draw_ui_text                  # Return directly to the pause caller.
+    nop
+
+# Restore only the ten mural tiles covered by the pause panel.
+# Logical screen rows 7-8 and columns 10-14.
+clear_pause_banner:
+    addiu $sp, $sp, -16
+    sw    $ra, 12($sp)
+    sw    $s0, 8($sp)
+    sw    $s1, 4($sp)
+
+    li    $s0, 7                        # First covered screen row.
+
+clear_pause_banner_row:
+    li    $s1, 10                       # First covered screen column.
+
+clear_pause_banner_tile:
+    move  $a0, $s0
+    move  $a1, $s1
+    jal   restore_mural_tile
+    nop
+
+    addiu $s1, $s1, 1
+    sltiu $t0, $s1, 15
+    bne   $t0, $zero, clear_pause_banner_tile
+    nop
+
+    addiu $s0, $s0, 1
+    sltiu $t0, $s0, 9
+    bne   $t0, $zero, clear_pause_banner_row
+    nop
+
+    lw    $s1, 4($sp)
+    lw    $s0, 8($sp)
+    lw    $ra, 12($sp)
+    addiu $sp, $sp, 16
+    jr    $ra
     nop
