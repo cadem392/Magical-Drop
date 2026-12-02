@@ -56,7 +56,9 @@
 .eqv PLAYER_STATE_SIZE          16
 
 .eqv PLAYER_ROW                 14      # Player's logical screen row, inside the bottom border.
-.eqv WAVE_INTERVAL_MS           5000   # Real-time interval between new bubble rows.
+.eqv WAVE_INTERVAL_MS           5000   # Initial interval between new bubble rows.
+.eqv WAVE_SPEED_STEP_MS          250    # Reduce the interval after each completed wave.
+.eqv WAVE_MIN_INTERVAL_MS        2000   # Fastest permitted row advancement interval.
 .eqv BUBBLE_FALL_MS              200    # Time falling before the burst starts.
 .eqv BUBBLE_POP_FRAME_MS         75     # Time per burst animation frame.
 .eqv BOARD_CELLS                 98
@@ -460,6 +462,9 @@ held_count:
 # Game-wide timer and flags.
 last_wave_time_ms:
     .word 0                             # Low 32 bits of the last wave time in milliseconds.
+
+wave_interval_ms:
+    .word WAVE_INTERVAL_MS              # Current interval between new bubble rows.
 
 last_aim_flash_time_ms:
     .word 0                             # Low 32 bits of the last aim visibility change.
@@ -2262,7 +2267,8 @@ game_loop:
     syscall
     lw    $t0, last_wave_time_ms
     subu  $t1, $a0, $t0                # Unsigned elapsed time works across low-word wrap.
-    sltiu $t2, $t1, WAVE_INTERVAL_MS
+    lw    $t2, wave_interval_ms         # Read the current advancement interval.
+    sltu  $t2, $t1, $t2
     beq   $t2, $zero, advance_timed_wave
     nop
 
@@ -2284,6 +2290,7 @@ game_loop:
 ##############################################################################
 # game_over_exit is shared by the quit key and bottom-row checks.
 # advance_timed_wave is entered from the main loop with the current time in $a0.
+# Each completed wave reduces the interval until the minimum interval is reached.
 
 game_over_exit:
     li $v0, 10                          # Simulator exit syscall.
@@ -2308,6 +2315,18 @@ advance_timed_wave:
     lw $t0, game_over                   # $t0 = game-over flag after the wave.
     bne $t0, $zero, game_over_exit
     nop
+
+    lw    $t0, wave_interval_ms
+    addiu $t0, $t0, -WAVE_SPEED_STEP_MS # Speed up the next wave.
+    li    $t1, WAVE_MIN_INTERVAL_MS
+    sltu  $t2, $t0, $t1
+    beq   $t2, $zero, save_wave_interval
+    nop
+
+    move  $t0, $t1                      # Clamp the interval at its minimum.
+
+save_wave_interval:
+    sw    $t0, wave_interval_ms
 
     j game_loop_draw                    # Paint the completed wave, then resume polling input.
     nop
