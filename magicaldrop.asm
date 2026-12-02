@@ -20,6 +20,7 @@
 # E1 - Automatic row advancement using a timer.
 # E2 - Progressive increase in row advancement speed.
 # E3 - Easy, Medium and Hard difficulty selection.
+# E4 - Game-over screen with retry.
 # E6 - Pause and resume functionality.
 #
 # Hard Features:
@@ -61,6 +62,7 @@
 .eqv KEY_W           0x77
 .eqv KEY_Q           0x71
 .eqv KEY_P           0x70
+.eqv KEY_R           0x72
 .eqv KEY_1           0x31
 .eqv KEY_2           0x32
 .eqv KEY_3           0x33
@@ -73,6 +75,7 @@
 .eqv PLAYER_STATE_SIZE          16
 
 .eqv PLAYER_ROW                 14      # Player's logical screen row, inside the bottom border.
+.eqv PLAYER_START_COL            3      # Centre of the seven-column board.
 .eqv WAVE_EASY_INTERVAL_MS      7000    # Initial interval on Easy difficulty.
 .eqv WAVE_INTERVAL_MS           5000    # Initial interval on Medium difficulty.
 .eqv WAVE_HARD_INTERVAL_MS      3500    # Initial interval on Hard difficulty.
@@ -467,7 +470,7 @@ art_staff_charge_frames:
 
 player_state:
 player_col:
-    .word 3                             # Start in board column 3 of 0-6.
+    .word PLAYER_START_COL
 
 player_score:
     .word 0
@@ -484,6 +487,12 @@ last_wave_time_ms:
 
 wave_interval_ms:
     .word WAVE_INTERVAL_MS              # Current interval between new bubble rows.
+
+starting_wave_interval_ms:
+    .word WAVE_INTERVAL_MS              # Selected difficulty's interval before acceleration.
+
+points_per_bubble:
+    .word 20                            # Easy/Medium/Hard award 10/20/30 points per clear.
 
 last_aim_flash_time_ms:
     .word 0                             # Low 32 bits of the last aim visibility change.
@@ -522,7 +531,7 @@ match_marks:
 effect_dirty_tiles:
     .space 98                           # Tiles touched by the previous effect frame.
 
-held_count_glyphs:                      # 3-bit rows for digits 0–9 and the multiplication sign.
+ui_number_glyphs:                       # Five 3-bit rows for each digit 0–9.
     .byte 7, 5, 5, 5, 7                 # 0
     .byte 2, 6, 2, 2, 7                 # 1
     .byte 7, 1, 7, 4, 7                 # 2
@@ -533,7 +542,43 @@ held_count_glyphs:                      # 3-bit rows for digits 0–9 and the mu
     .byte 7, 1, 2, 2, 2                 # 7
     .byte 7, 5, 7, 5, 7                 # 8
     .byte 7, 5, 7, 1, 7                 # 9
+ui_times_glyph:
     .byte 0, 5, 2, 5, 0                 # ×
+
+score_title_glyphs:
+    .byte 7, 4, 7, 1, 7                 # S
+    .byte 7, 4, 4, 4, 7                 # C
+    .byte 7, 5, 5, 5, 7                 # O
+    .byte 6, 5, 6, 5, 5                 # R
+    .byte 7, 4, 6, 4, 7                 # E
+
+game_over_title_glyphs:
+    .byte 7, 4, 5, 5, 7                 # G
+    .byte 2, 5, 7, 5, 5                 # A
+    .byte 5, 7, 7, 5, 5                 # M
+    .byte 7, 4, 6, 4, 7                 # E
+    .byte 0, 0, 0, 0, 0
+    .byte 7, 5, 5, 5, 7                 # O
+    .byte 5, 5, 5, 5, 2                 # V
+    .byte 7, 4, 6, 4, 7                 # E
+    .byte 6, 5, 6, 5, 5                 # R
+
+retry_hint_glyphs:
+    .byte 6, 5, 6, 5, 5                 # R
+    .byte 0, 0, 0, 0, 0
+    .byte 6, 5, 6, 5, 5                 # R
+    .byte 7, 4, 6, 4, 7                 # E
+    .byte 7, 2, 2, 2, 2                 # T
+    .byte 6, 5, 6, 5, 5                 # R
+    .byte 5, 5, 2, 2, 2                 # Y
+
+quit_hint_glyphs:
+    .byte 7, 5, 5, 7, 1                 # Q
+    .byte 0, 0, 0, 0, 0
+    .byte 7, 5, 5, 7, 1                 # Q
+    .byte 5, 5, 5, 5, 7                 # U
+    .byte 7, 2, 2, 2, 7                 # I
+    .byte 7, 2, 2, 2, 2                 # T
 
 # Six consecutive 3-by-5 glyphs for the pause message.
 pause_message_glyphs:
@@ -590,6 +635,9 @@ last_drawn_held_count:
 last_drawn_held_colour:
     .word 0
 
+last_drawn_score:
+    .word -1                            # Force the score panel to draw at the start of a round.
+
 bubble_effect_count:
     .word 0
 
@@ -600,20 +648,39 @@ bubble_effects:
 ##############################################################################
 # 05 | Startup
 ##############################################################################
-# Initialize the board, select the difficulty, paint the frame and scene,
-# then start the timers and enter the input loop.
+# Select the difficulty once, then start a fresh round. Retry enters start_round
+# with the original difficulty settings.
 
     .text
     .globl main
 
 main:
-    jal initialize_board                # Clear the board and seed its starting rows.
-    nop
-
     jal draw_mural                      # Draw mural background
     nop
 
     jal select_difficulty               # Wait for the player's difficulty choice.
+    nop
+
+start_round:
+    li    $t0, PLAYER_START_COL
+    sw    $t0, player_col
+    sw    $zero, player_score
+    sw    $zero, held_colour
+    sw    $zero, held_count
+    sw    $zero, game_over
+    sw    $zero, pause_start_time_ms
+    sw    $zero, bubble_effect_count    # All old animation records are now inactive.
+    sw    $zero, last_drawn_held_count
+    sw    $zero, last_drawn_held_colour
+    li    $t0, -1
+    sw    $t0, last_drawn_score
+    li    $t0, 1
+    sw    $t0, aim_guide_visible
+    sw    $t0, staff_pulse_bright
+    lw    $t0, starting_wave_interval_ms
+    sw    $t0, wave_interval_ms
+
+    jal initialize_board                # Clear the board and seed its starting rows.
     nop
 
     jal draw_mural                      # Restore the mural before gameplay starts.
@@ -623,6 +690,9 @@ main:
     nop
 
     jal draw_board                      # Draw the current bubble cells inside the border.
+    nop
+
+    jal draw_score_panel
     nop
 
     jal draw_throw_guide                # Preview the landing cell before the first grab.
@@ -748,7 +818,7 @@ frame_finished:
 ##############################################################################
 # 07 | Board initialization and random rows
 ##############################################################################
-# initialize_board clears every board word and populates the first four rows.
+# initialize_board clears the board and match marks, then populates four rows.
 
 initialize_board:
     addiu $sp, $sp, -12                 # Save the return address and two working registers.
@@ -757,10 +827,13 @@ initialize_board:
     sw $s1, 0($sp)
 
     la $s0, board                       # $s0 = cursor over board words.
-    li $s1, 98                          # $s1 = board cells left to clear.
+    li $s1, BOARD_CELLS                 # $s1 = board cells left to clear.
+    la $t0, match_marks
 
 clear_board_loop:
     sw $zero, 0($s0)                    # Set the current board cell to CELL_EMPTY.
+    sb $zero, 0($t0)
+    addiu $t0, $t0, 1
     addiu $s0, $s0, 4                   # Advance by one word (4 bytes).
     addiu $s1, $s1, -1                  # One fewer cell left to clear.
 
@@ -1274,6 +1347,11 @@ queue_marked_next:
     nop
 
     sw    $t2, bubble_effect_count
+    lw    $t0, points_per_bubble
+    mul   $t1, $v0, $t0                 # Score each bubble removed in this batch once.
+    lw    $t2, player_score
+    addu  $t2, $t2, $t1
+    sw    $t2, player_score
     jr    $ra
     nop
 
@@ -1890,11 +1968,11 @@ draw_held_bubbles:
     sw    $t0, last_drawn_held_count
     sw    $t1, last_drawn_held_colour
 
-    addiu $sp, $sp, -32
-    sw    $ra, 28($sp)
-    sw    $s0, 24($sp)
-    sw    $s1, 20($sp)
-    sw    $s2, 16($sp)
+    addiu $sp, $sp, -16
+    sw    $ra, 12($sp)
+    sw    $s0, 8($sp)
+    sw    $s1, 4($sp)
+    sw    $s2, 0($sp)
     move  $s0, $t0                      # Held count.
     move  $s1, $t1                      # Held colour.
     li    $s2, FRAME_COLS              # First tile past the right border.
@@ -1936,86 +2014,82 @@ draw_held_multiplier:
     move  $a2, $s1
     jal   draw_bubble
     nop
+    li    $s2, PLAYER_ROW
+    sll   $s2, $s2, 4
+    addiu $s2, $s2, 3                   # Centre the text in the held-bubble row.
     li    $a0, 164                      # Leave four pixels between the icon and ×.
-    li    $a1, 10                       # Multiplication-sign glyph.
-    jal   draw_held_glyph
+    move  $a1, $s2
+    la    $a2, ui_times_glyph
+    jal   draw_ui_glyph
     nop
 
-    move  $s1, $sp                      # Save the digits in reverse order in the local frame.
-    li    $t0, 10
-
-save_held_digit:
-    divu  $s0, $t0
-    mflo  $s0
-    mfhi  $t1
-    sb    $t1, 0($s1)
-    addiu $s1, $s1, 1
-    bne   $s0, $zero, save_held_digit
-    nop
-    li    $s2, 172                      # First digit starts one glyph after ×.
-
-draw_held_digit:
-    addiu $s1, $s1, -1
-    lbu   $a1, 0($s1)
-    move  $a0, $s2
-    jal   draw_held_glyph
-    nop
-    addiu $s2, $s2, 8
-    bne   $s1, $sp, draw_held_digit
+    move  $a0, $s0
+    li    $a1, 172                      # First digit starts one glyph after ×.
+    move  $a2, $s2
+    move  $a3, $zero                    # Left-align the held count.
+    jal   draw_ui_number
     nop
 
 draw_held_bubbles_restore:
-    lw    $s2, 16($sp)
-    lw    $s1, 20($sp)
-    lw    $s0, 24($sp)
-    lw    $ra, 28($sp)
-    addiu $sp, $sp, 32
+    lw    $s2, 0($sp)
+    lw    $s1, 4($sp)
+    lw    $s0, 8($sp)
+    lw    $ra, 12($sp)
+    addiu $sp, $sp, 16
 
 draw_held_bubbles_done:
     jr    $ra
     nop
 
-# $a0 = bitmap x, $a1 = glyph index. Draw a 3-by-5 glyph at double size.
-draw_held_glyph:
-    li    $t0, PLAYER_ROW
-    sll   $t0, $t0, 4
-    addiu $t0, $t0, 3                   # Centre ten bitmap rows in the 16-pixel tile.
-    sll   $t0, $t0, 8
-    addu  $t0, $t0, $a0
+# Draw an unsigned decimal number, including a single zero for a value of zero.
+# $a0 = number, $a1 = bitmap x anchor, $a2 = bitmap y, $a3 = 1 to centre or 0 for left alignment.
+draw_ui_number:
+    addiu $sp, $sp, -32                 # First ten bytes can hold all digits of a word.
+    sw    $ra, 28($sp)
+    sw    $s0, 24($sp)
+    sw    $s1, 20($sp)
+    sw    $s2, 16($sp)
+    move  $s0, $a1
+    move  $s1, $a2
+    move  $s2, $sp
+    li    $t0, 10
+
+save_ui_digit:
+    divu  $a0, $t0
+    mflo  $a0
+    mfhi  $t1
+    sb    $t1, 0($s2)                   # Store digits from least to most significant.
+    addiu $s2, $s2, 1
+    bne   $a0, $zero, save_ui_digit
+    nop
+
+    beq   $a3, $zero, draw_ui_digit
+    nop
+    subu  $t0, $s2, $sp                 # Number of digits.
     sll   $t0, $t0, 2
-    lw    $t1, ADDR_DSPL
-    addu  $t0, $t0, $t1                 # Address of the glyph's top-left pixel.
+    subu  $s0, $s0, $t0
+    addiu $s0, $s0, 1                   # Left edge = centre minus half of (8 * digits - 2).
+
+draw_ui_digit:
+    addiu $s2, $s2, -1
+    lbu   $t0, 0($s2)
     li    $t1, 5
-    mul   $t1, $a1, $t1
-    la    $t2, held_count_glyphs
-    addu  $t2, $t2, $t1
-    li    $t1, 5                       # Glyph rows left.
-    li    $t7, 0x00FFE6AA              # Warm gold to match the frame.
-
-draw_held_glyph_row:
-    lbu   $t3, 0($t2)
-    li    $t4, 4                       # Test the highest of the three bits first.
-    move  $t5, $t0
-
-draw_held_glyph_pixel:
-    and   $t6, $t3, $t4
-    beq   $t6, $zero, draw_held_glyph_next
+    mul   $t0, $t0, $t1                 # Five row bytes per glyph.
+    la    $a2, ui_number_glyphs
+    addu  $a2, $a2, $t0
+    move  $a0, $s0
+    move  $a1, $s1
+    jal   draw_ui_glyph
     nop
-    sw    $t7, 0($t5)
-    sw    $t7, 4($t5)
-    sw    $t7, 1024($t5)
-    sw    $t7, 1028($t5)
+    addiu $s0, $s0, 8
+    bne   $s2, $sp, draw_ui_digit
+    nop
 
-draw_held_glyph_next:
-    addiu $t5, $t5, 8
-    srl   $t4, $t4, 1
-    bne   $t4, $zero, draw_held_glyph_pixel
-    nop
-    addiu $t2, $t2, 1
-    addiu $t0, $t0, 2048
-    addiu $t1, $t1, -1
-    bgtz  $t1, draw_held_glyph_row
-    nop
+    lw    $s2, 16($sp)
+    lw    $s1, 20($sp)
+    lw    $s0, 24($sp)
+    lw    $ra, 28($sp)
+    addiu $sp, $sp, 32
     jr    $ra
     nop
 
@@ -2100,6 +2174,90 @@ draw_ui_glyph_next:
     bgtz  $t1, draw_ui_glyph_row
     nop
 
+    jr    $ra
+    nop
+
+# Repaint the score panel beside the upper right frame when the value changes.
+draw_score_panel:
+    lw    $t0, player_score
+    lw    $t1, last_drawn_score
+    beq   $t0, $t1, draw_score_panel_done
+    nop
+    sw    $t0, last_drawn_score
+    addiu $sp, $sp, -8
+    sw    $ra, 4($sp)
+
+    li    $a0, 152
+    li    $a1, 16
+    li    $a2, 96
+    li    $a3, 44
+    jal   draw_bordered_ui_panel
+    nop
+
+    li    $a0, 181
+    li    $a1, 24
+    la    $a2, score_title_glyphs
+    li    $a3, 5
+    jal   draw_ui_text
+    nop
+
+    lw    $a0, player_score
+    li    $a1, 200                      # Centre of the score panel.
+    li    $a2, 41
+    li    $a3, 1
+    jal   draw_ui_number
+    nop
+
+    lw    $ra, 4($sp)
+    addiu $sp, $sp, 8
+
+draw_score_panel_done:
+    jr    $ra
+    nop
+
+# $a0/$a1 = bitmap x/y, $a2/$a3 = width/height.
+# Draw a gold outline with a dark purple interior.
+draw_bordered_ui_panel:
+    addiu $sp, $sp, -8
+    sw    $ra, 4($sp)
+    li    $t9, 0x00CC9F63
+    jal   fill_ui_rectangle
+    nop
+
+    addiu $a0, $a0, 1
+    addiu $a1, $a1, 1
+    addiu $a2, $a2, -2
+    addiu $a3, $a3, -2
+    li    $t9, 0x00211A30
+    lw    $ra, 4($sp)
+    addiu $sp, $sp, 8
+    j     fill_ui_rectangle
+    nop
+
+# Fill the rectangle in $a0–$a3 with the packed RGB colour in $t9.
+fill_ui_rectangle:
+    sll   $t0, $a1, 8
+    addu  $t0, $t0, $a0
+    sll   $t0, $t0, 2
+    lw    $t1, ADDR_DSPL
+    addu  $t0, $t0, $t1
+    move  $t1, $a3                      # Rows remaining.
+
+fill_ui_rectangle_row:
+    move  $t2, $t0
+    move  $t3, $a2                      # Pixels remaining in this row.
+
+fill_ui_rectangle_pixel:
+    sw    $t9, 0($t2)
+    addiu $t2, $t2, 4
+    addiu $t3, $t3, -1
+    bgtz  $t3, fill_ui_rectangle_pixel
+    nop
+
+    addiu $t0, $t0, 1024
+    addiu $t1, $t1, -1
+    bgtz  $t1, fill_ui_rectangle_row
+    nop
     jr    $ra
     nop
 
@@ -2406,6 +2564,10 @@ handle_S_press:
 handle_W_press:
     jal throw_bubbles
     nop
+    beq $v0, $zero, handle_key_finished
+    nop
+    jal check_game_over                 # A throw can leave a bubble in the bottom row.
+    nop
 
     j handle_key_finished
     nop
@@ -2449,13 +2611,17 @@ game_loop:
     jal handle_key
     nop
 
+    lw $t0, game_over
+    bne $t0, $zero, show_game_over
+    nop
+
     j game_loop_draw                    # Draw the board and player after processing input.
     nop
 
 ##############################################################################
 # 17 | Exit and wave control
 ##############################################################################
-# game_over_exit is shared by the quit key and bottom-row checks.
+# game_over_exit handles an explicit quit from any screen.
 # advance_timed_wave is entered from the main loop with the current time in $a0.
 # Each completed wave reduces the interval until the minimum interval is reached.
 
@@ -2470,7 +2636,7 @@ advance_timed_wave:
     nop
 
     lw $t0, game_over                   # $t0 = game-over flag after the first check.
-    bne $t0, $zero, game_over_exit
+    bne $t0, $zero, show_game_over
     nop
 
     jal advance_bubble_rows             # Shift existing rows and generate a new top row.
@@ -2480,7 +2646,7 @@ advance_timed_wave:
     nop
 
     lw $t0, game_over                   # $t0 = game-over flag after the wave.
-    bne $t0, $zero, game_over_exit
+    bne $t0, $zero, show_game_over
     nop
 
     lw    $t0, wave_interval_ms
@@ -2518,6 +2684,9 @@ game_loop_draw_board:
     nop
 
     jal   draw_held_bubbles
+    nop
+
+    jal   draw_score_panel
     nop
 
     j     game_loop_draw_overlays
@@ -2756,19 +2925,23 @@ difficulty_input_loop:
 
 select_easy:
     li    $t0, WAVE_EASY_INTERVAL_MS
+    li    $t1, 10
     j     save_difficulty
     nop
 
 select_medium:
     li    $t0, WAVE_INTERVAL_MS
+    li    $t1, 20
     j     save_difficulty
     nop
 
 select_hard:
     li    $t0, WAVE_HARD_INTERVAL_MS
+    li    $t1, 30
 
 save_difficulty:
-    sw    $t0, wave_interval_ms        # Set the starting interval for the chosen mode.
+    sw    $t0, starting_wave_interval_ms
+    sw    $t1, points_per_bubble
 
     lw    $ra, 4($sp)
     addiu $sp, $sp, 8
@@ -2835,6 +3008,90 @@ draw_difficulty_menu_pixel:
     li    $a0, 96
     li    $a1, 160
     la    $a2, difficulty_hard_glyphs
+    li    $a3, 6
+    jal   draw_ui_text
+    nop
+
+    lw    $ra, 4($sp)
+    addiu $sp, $sp, 8
+    jr    $ra
+    nop
+
+##############################################################################
+# 21 | Game over and retry
+##############################################################################
+# Leave the final board behind the results panel and poll only for retry or quit.
+show_game_over:
+    jal   draw_board
+    nop
+    jal   draw_player
+    nop
+    jal   draw_held_bubbles
+    nop
+    jal   draw_score_panel
+    nop
+    jal   draw_game_over_panel
+    nop
+
+game_over_input_loop:
+    li    $v0, 32
+    li    $a0, 16
+    syscall
+
+    jal   check_keyboard_inputs
+    nop
+
+    li    $t0, KEY_R
+    beq   $v0, $t0, start_round
+    nop
+    li    $t0, KEY_Q
+    beq   $v0, $t0, game_over_exit
+    nop
+    j     game_over_input_loop
+    nop
+
+draw_game_over_panel:
+    addiu $sp, $sp, -8
+    sw    $ra, 4($sp)
+
+    li    $a0, 40
+    li    $a1, 77
+    li    $a2, 176
+    li    $a3, 102
+    jal   draw_bordered_ui_panel
+    nop
+
+    li    $a0, 93
+    li    $a1, 91
+    la    $a2, game_over_title_glyphs
+    li    $a3, 9
+    jal   draw_ui_text
+    nop
+
+    li    $a0, 109
+    li    $a1, 113
+    la    $a2, score_title_glyphs
+    li    $a3, 5
+    jal   draw_ui_text
+    nop
+
+    lw    $a0, player_score
+    li    $a1, 128
+    li    $a2, 128
+    li    $a3, 1
+    jal   draw_ui_number
+    nop
+
+    li    $a0, 66
+    li    $a1, 155
+    la    $a2, retry_hint_glyphs
+    li    $a3, 7
+    jal   draw_ui_text
+    nop
+
+    li    $a0, 144
+    li    $a1, 155
+    la    $a2, quit_hint_glyphs
     li    $a3, 6
     jal   draw_ui_text
     nop
