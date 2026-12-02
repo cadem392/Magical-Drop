@@ -67,6 +67,7 @@
 .eqv AIM_LAST_DOT_Y             218    # Stop a few pixels above the wizard's row.
 .eqv AIM_EMPTY_TINT             0x00B8B8B8
 .eqv AIM_FLASH_MS               500    # Time between aiming guide visibility changes.
+.eqv STAFF_PULSE_MS             250    # Time between staff brightness changes.
 
 ##############################################################################
 # 02 | Data layout
@@ -336,6 +337,14 @@ bubble_pop_palettes:
     .word 0x00000000, 0x00588CDB, 0x009CD8F9, 0x00ECFBFF   # Tide
     .word 0x00000000, 0x00EFA844, 0x00FFE299, 0x00FFF8DD   # Dawn
 
+# Dimmer versions of the burst palettes for the wizard's pulsing staff.
+# Index 0 remains transparent, matching the existing charge overlays.
+staff_dim_palettes:
+    .word 0x00000000, 0x009C4148, 0x00B8786C, 0x00C9B69E   # Ember
+    .word 0x00000000, 0x002D7C59, 0x0074A682, 0x00A4B89E   # Verdant
+    .word 0x00000000, 0x003A5D92, 0x006B95AC, 0x00A4B5B8   # Tide
+    .word 0x00000000, 0x009F702D, 0x00B29E6B, 0x00C9BBA0   # Dawn
+
 bubble_pop_flash_pixels:
     .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
     .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
@@ -458,6 +467,12 @@ last_aim_flash_time_ms:
 aim_guide_visible:
     .word 1                             # 0 = hidden, 1 = visible.
 
+last_staff_pulse_time_ms:
+    .word 0                             # Low 32 bits of the last staff brightness change.
+
+staff_pulse_bright:
+    .word 1                             # 0 = dim charge, 1 = bright charge.
+
 game_over:
     .word 0                             # 0 = running, 1 = a bubble reached the bottom row.
 
@@ -536,6 +551,7 @@ main:
     syscall
     sw $a0, last_wave_time_ms
     sw $a0, last_aim_flash_time_ms       # Start the aiming animation from the same clock.
+    sw $a0, last_staff_pulse_time_ms     # Start the staff animation from the same clock.
 
     j game_loop                         # Enter the main loop.
     nop
@@ -1578,7 +1594,14 @@ draw_player_charge:
     la    $a2, art_staff_charge_frames
     addu  $a2, $a2, $t0
     sll   $t1, $t1, 4                   # Each colour palette uses 16 bytes.
-    la    $a3, bubble_pop_palettes
+
+    lw    $t2, staff_pulse_bright
+    la    $a3, bubble_pop_palettes      # Reuse the original bright charge palette.
+    bne   $t2, $zero, draw_player_charge_palette
+    nop
+    la    $a3, staff_dim_palettes       # Select the dim palette for this frame.
+
+draw_player_charge_palette:
     addu  $a3, $a3, $t1
     move  $a0, $s0
     move  $a1, $s1
@@ -1590,6 +1613,32 @@ draw_player_finished:
     lw    $s0, 8($sp)
     lw    $ra, 12($sp)
     addiu $sp, $sp, 16
+    jr    $ra
+    nop
+
+# Alternate the staff's brightness without changing the held stack.
+# Returns 1 in $v0 when a visible staff charge needs repainting.
+update_staff_pulse:
+    li    $v0, 30                       # Read the current wall-clock time.
+    syscall
+
+    lw    $t0, last_staff_pulse_time_ms
+    subu  $t1, $a0, $t0                 # Unsigned elapsed time handles low-word wrap.
+    sltiu $t2, $t1, STAFF_PULSE_MS
+
+    move  $v0, $zero                    # No repaint needed by default.
+    bne   $t2, $zero, update_staff_pulse_done
+    nop
+
+    sw    $a0, last_staff_pulse_time_ms
+    lw    $t0, staff_pulse_bright
+    xori  $t0, $t0, 1                   # Alternate between bright and dim.
+    sw    $t0, staff_pulse_bright
+
+    lw    $t0, held_count
+    sltu  $v0, $zero, $t0               # Only repaint when the staff is charged.
+
+update_staff_pulse_done:
     jr    $ra
     nop
 
@@ -2269,12 +2318,16 @@ advance_timed_wave:
 # The board draws first, then the aim guide, moving bubbles, and wizard. During
 # idle animation ticks only tiles touched by the previous effect frame need repainting.
 # A change in aim visibility repaints the board to remove the previous guide.
+# Staff-only animation ticks repaint the wizard without repainting the board.
 
 game_loop_draw:
     jal   update_aim_guide
     nop
 
 game_loop_draw_board:
+    jal   update_staff_pulse
+    nop
+
     jal   draw_board
     nop
 
@@ -2291,9 +2344,23 @@ game_loop_idle:
     bne   $v0, $zero, game_loop_draw_board # Repaint when the aiming guide flashes.
     nop
 
-    lw    $t0, bubble_effect_count
-    beq   $t0, $zero, game_loop_continue
+    jal   update_staff_pulse
     nop
+
+    lw    $t0, bubble_effect_count
+    bne   $t0, $zero, game_loop_draw_effects
+    nop
+
+    beq   $v0, $zero, game_loop_continue
+    nop
+
+    jal   draw_player                   # Only the staff brightness changed.
+    nop
+
+    j     game_loop_continue
+    nop
+
+game_loop_draw_effects:
     jal   draw_dirty_board
     nop
 
